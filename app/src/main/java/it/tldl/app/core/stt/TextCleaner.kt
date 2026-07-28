@@ -13,6 +13,12 @@ class TextCleaner(
     companion object {
         private var isOrtAvailable: Boolean? = null
 
+        private val FILLER_REGEX = Regex("(?i)(?<=^|[\\s,.?!])(ehm|ehmm|ah|umm?|cioè|mmm?|eh|praticamente|diciamo|insomma|guardi|senta|tipo)(?=$|[\\s,.?!])[\\s,]*")
+        private val PUNCT_SPACE_REMOVE_REGEX = Regex("\\s+([,.?!])")
+        private val PUNCT_SPACE_ADD_REGEX = Regex("([,.?!])([^\\s0-9])")
+        private val CAPITALIZATION_REGEX = Regex("(^|[.?!]\\s+)([a-zàèéìòù])")
+        private val DOUBLE_SPACE_REGEX = Regex("\\s+")
+
         private fun ensureNativeLibsLoaded(): Boolean {
             if (isOrtAvailable != null) return isOrtAvailable == true
             return try {
@@ -44,20 +50,19 @@ class TextCleaner(
         var cleaned = rawText
 
         // 1. Remove common Italian spoken filler words
-        val fillerRegex = Regex("(?i)(?<=^|[\\s,.?!])(ehm|ehmm|ah|umm?|cioè|mmm?|eh|praticamente|diciamo|insomma|guardi|senta|tipo)(?=$|[\\s,.?!])[\\s,]*")
-        cleaned = cleaned.replace(fillerRegex, "")
+        cleaned = cleaned.replace(FILLER_REGEX, "")
 
         // 2. Fix spaces around punctuation (, . ? !)
-        cleaned = cleaned.replace(Regex("\\s+([,.?!])"), "$1")
-        cleaned = cleaned.replace(Regex("([,.?!])([^\\s0-9])"), "$1 $2")
+        cleaned = cleaned.replace(PUNCT_SPACE_REMOVE_REGEX, "$1")
+        cleaned = cleaned.replace(PUNCT_SPACE_ADD_REGEX, "$1 $2")
 
         // 3. Capitalize first letter of sentences
-        cleaned = cleaned.replace(Regex("(^|[.?!]\\s+)([a-zàèéìòù])")) { match ->
+        cleaned = cleaned.replace(CAPITALIZATION_REGEX) { match ->
             match.groupValues[1] + match.groupValues[2].uppercase()
         }
 
         // 4. Normalize double spaces and trim
-        cleaned = cleaned.replace(Regex("\\s+"), " ").trim()
+        cleaned = cleaned.replace(DOUBLE_SPACE_REGEX, " ").trim()
 
         return cleaned
     }

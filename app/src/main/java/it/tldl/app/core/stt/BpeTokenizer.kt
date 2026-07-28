@@ -5,6 +5,11 @@ import java.io.File
 
 class BpeTokenizer(private val modelDir: File) {
 
+    companion object {
+        private val WORD_SPLIT_REGEX = Regex("(?<=\\s)|(?=\\s)|(?<=[.,?!])|(?=[.,?!])")
+        private val DOUBLE_SPACE_REGEX = Regex("\\s+")
+    }
+
     private val vocabMap = mutableMapOf<String, Long>()
     private val idToVocabMap = mutableMapOf<Long, String>()
     var isInitialized = false
@@ -40,7 +45,7 @@ class BpeTokenizer(private val modelDir: File) {
 
         val tokens = mutableListOf<Long>()
         // Split by whitespace and common delimiters
-        val words = text.split(Regex("(?<=\\s)|(?=\\s)|(?<=[.,?!])|(?=[.,?!])"))
+        val words = text.split(WORD_SPLIT_REGEX)
 
         for (word in words) {
             if (word.isEmpty()) continue
@@ -68,6 +73,6 @@ class BpeTokenizer(private val modelDir: File) {
             val cleanToken = tokenStr.replace("Ġ", " ").replace(" ", " ")
             sb.append(cleanToken)
         }
-        return sb.toString().replace(Regex("\\s+"), " ").trim()
+        return sb.toString().replace(DOUBLE_SPACE_REGEX, " ").trim()
     }
 }
