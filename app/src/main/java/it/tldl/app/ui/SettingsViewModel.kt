@@ -142,8 +142,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 )
             }
 
-            _transcriptionModels.value = allStates.filter { it.info.category == ModelCategory.TRANSCRIPTION }
-            _cleaningModels.value = allStates.filter { it.info.category == ModelCategory.TEXT_CLEANING }
+            val (transcription, cleaning) = allStates.partition { it.info.category == ModelCategory.TRANSCRIPTION }
+            _transcriptionModels.value = transcription
+            _cleaningModels.value = cleaning
         }
     }
 
