@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,7 +42,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -567,6 +571,7 @@ fun HistoryScreen(
     var itemToDelete by remember { mutableStateOf<TranscriptionEntity?>(null) }
 
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val filteredItems = remember(historyItems, searchQuery) {
         if (searchQuery.isBlank()) historyItems
@@ -902,7 +907,9 @@ fun HistoryScreen(
                 }
             } else null,
             singleLine = true,
-            shape = MaterialTheme.shapes.medium
+            shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() })
         )
 
         Spacer(Modifier.height(12.dp))
@@ -1062,7 +1069,7 @@ fun HistoryItemCard(
                         }
                     }
                 }
-                IconButton(onClick = { onDeleteClick(item.id) }, modifier = Modifier.size(24.dp)) {
+                IconButton(onClick = { onDeleteClick(item.id) }) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = "Elimina trascrizione",
