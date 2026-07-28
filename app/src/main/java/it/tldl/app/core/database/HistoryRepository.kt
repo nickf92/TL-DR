@@ -12,12 +12,15 @@ class HistoryRepository(
 
     private var _isOptInEnabledState: Boolean = isOptInEnabled
 
+    init {
+        context?.let { ctx ->
+            val prefs = ctx.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
+            _isOptInEnabledState = prefs.getBoolean("enable_history_opt_in", isOptInEnabled)
+        }
+    }
+
     var isOptInEnabled: Boolean
         get() {
-            context?.let { ctx ->
-                val prefs = ctx.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
-                return prefs.getBoolean("enable_history_opt_in", true)
-            }
             return _isOptInEnabledState
         }
         set(value) {
