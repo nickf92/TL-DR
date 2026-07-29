@@ -54,6 +54,10 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        val DOUBLE_SPACE_REGEX = Regex("\\s+")
+    }
+
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted -> 
@@ -666,7 +670,7 @@ fun HistoryScreen(
         val formattedDate = remember(item.timestampMs) { dateFormat.format(Date(item.timestampMs)) }
         val wordCount = remember(item.transcribedText) {
             if (item.transcribedText.isBlank()) 0
-            else item.transcribedText.trim().split("\\s+".toRegex()).size
+            else item.transcribedText.trim().split(MainActivity.DOUBLE_SPACE_REGEX).size
         }
         val charCount = remember(item.transcribedText) { item.transcribedText.length }
 
