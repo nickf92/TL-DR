@@ -25,14 +25,19 @@ class FFmpegAudioDecoder : AudioDecoder {
             File.createTempFile("ffmpeg_pcm_", ".raw")
         }
 
-        val escapedInput = file.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
-        val escapedOutput = outputRaw.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
-
-        // Comando FFmpeg per convertire in PCM 16-bit 16kHz Mono RAW
-        val command = "-y -i \"$escapedInput\" -f s16le -acodec pcm_s16le -ar 16000 -ac 1 \"$escapedOutput\""
+        // 🛡️ Sentinel: Prevent command injection by using argument array instead of string concatenation
+        val commandArgs = arrayOf(
+            "-y",
+            "-i", file.absolutePath,
+            "-f", "s16le",
+            "-acodec", "pcm_s16le",
+            "-ar", "16000",
+            "-ac", "1",
+            outputRaw.absolutePath
+        )
         
         return suspendCancellableCoroutine { continuation ->
-            val session = FFmpegKit.executeAsync(command) { session ->
+            val session = FFmpegKit.executeWithArgumentsAsync(commandArgs) { session ->
                 try {
                     if (ReturnCode.isSuccess(session.returnCode)) {
                         val fileLength = outputRaw.length()
