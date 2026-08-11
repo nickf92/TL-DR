@@ -1,0 +1,3 @@
+## 2024-08-11 - Expand switch touch targets in Compose
+**Learning:** For Jetpack Compose, applying interactive modifiers (like `Modifier.toggleable` or `Modifier.clickable`) only to the small inner components (e.g., `Switch` or `Checkbox`) creates a poor UX due to small touch targets and forces screen readers to navigate separate focusable elements (the label text vs the switch itself).
+**Action:** Always apply `Modifier.toggleable` (with appropriate `Role`, such as `Role.Switch`) to parent containers (e.g., `Row`) and set `onCheckedChange = null` on the inner component. This maximizes touch targets and creates a single unified focusable element for screen readers.
