@@ -124,6 +124,7 @@ class TextCleaner(
             val generatedTokens = mutableListOf<Long>()
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
+            var reusableVocabArray: FloatArray? = null
 
             try {
                 for (step in 0 until maxNewTokens) {
@@ -146,15 +147,32 @@ class TextCleaner(
                             val vocabSize = shape[2].toInt()
                             val floatBuffer = logitsTensor.floatBuffer
 
+                            // OPTIMIZATION (Bolt ⚡): Prevent JNI/bounds-checking overhead from repeated
+                            // floatBuffer.get(i) calls inside the tight generation loop.
+                            // We pre-allocate and reuse a FloatArray to avoid GC pressure.
+                            if (reusableVocabArray == null || reusableVocabArray!!.size < vocabSize) {
+                                reusableVocabArray = FloatArray(vocabSize)
+                            }
+                            val arr = reusableVocabArray!!
+
                             val offset = (seqLen - 1) * vocabSize
+                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
+                            val length = limit - offset
+
+                            // OPTIMIZATION (Bolt ⚡): Bulk-copy to primitive array and iterate locally.
+                            // Safely preserve and restore buffer position to avoid unintended side effects.
+                            val originalPosition = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(arr, 0, length)
+                            floatBuffer.position(originalPosition)
+
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
-                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            for (i in 0 until length) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
