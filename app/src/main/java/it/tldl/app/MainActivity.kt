@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -298,7 +300,13 @@ fun SettingsScreen(
             // POST-PROCESSING SWITCH
             item(key = "cleaner_switch") {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = isCleanerEnabled,
+                            role = Role.Switch,
+                            onValueChange = { viewModel.toggleTextCleaner(it) }
+                        ),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Row(
@@ -317,7 +325,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = isCleanerEnabled,
-                            onCheckedChange = { viewModel.toggleTextCleaner(it) }
+                            onCheckedChange = null
                         )
                     }
                 }
@@ -326,7 +334,13 @@ fun SettingsScreen(
             // HISTORY OPT-IN SWITCH
             item(key = "history_opt_in_switch") {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = isHistoryOptIn,
+                            role = Role.Switch,
+                            onValueChange = { viewModel.toggleHistoryOptIn(it) }
+                        ),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Row(
@@ -345,7 +359,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = isHistoryOptIn,
-                            onCheckedChange = { viewModel.toggleHistoryOptIn(it) }
+                            onCheckedChange = null
                         )
                     }
                 }
