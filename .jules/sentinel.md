@@ -2,3 +2,7 @@
 **Vulnerability:** `android:allowBackup="true"` was enabled in `AndroidManifest.xml` in an app designed specifically for privacy-first, on-device only processing of sensitive audio and text.
 **Learning:** This exposes sensitive user app data to Google Drive backups by default, contradicting the app's privacy promise. Furthermore, since the database is encrypted using a key derived from the Android Keystore (which is hardware-backed and NOT included in Google Drive backups), restoring the app to a new device from a backup would result in an unusable, corrupted database state.
 **Prevention:** Always disable `allowBackup` (`android:allowBackup="false"`) in privacy-focused Android applications, especially when relying on Keystore for database encryption, unless explicitly managing `backupAgent` and `dataExtractionRules`.
+## 2024-05-24 - [Fix Command Injection in FFmpegKit usage]
+**Vulnerability:** The application was passing a single string to `FFmpegKit.executeAsync()`, using primitive escaping logic (`replace("\\", "\\\\").replace("\"", "\\\"")`) which is vulnerable to command injection if filenames contain complex shell metacharacters not covered by those simple replacements.
+**Learning:** `FFmpegKit` provides a safer execution method where command components are passed as an array of arguments, bypassing shell interpretation completely.
+**Prevention:** Always use `FFmpegKit.executeWithArgumentsAsync(arrayOf(...))` when passing dynamic input (like filenames) to FFmpeg to prevent command injection vulnerabilities.
