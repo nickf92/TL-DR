@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -302,7 +304,14 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = isCleanerEnabled,
+                                onValueChange = { viewModel.toggleTextCleaner(it) },
+                                role = Role.Switch
+                            )
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -317,7 +326,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = isCleanerEnabled,
-                            onCheckedChange = { viewModel.toggleTextCleaner(it) }
+                            onCheckedChange = null
                         )
                     }
                 }
@@ -330,7 +339,14 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = isHistoryOptIn,
+                                onValueChange = { viewModel.toggleHistoryOptIn(it) },
+                                role = Role.Switch
+                            )
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -345,7 +361,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = isHistoryOptIn,
-                            onCheckedChange = { viewModel.toggleHistoryOptIn(it) }
+                            onCheckedChange = null
                         )
                     }
                 }
