@@ -1,4 +1,4 @@
-## 2024-07-28 - [Privacy/Availability] Unintended Auto-Backup in Privacy-First App
-**Vulnerability:** `android:allowBackup="true"` was enabled in `AndroidManifest.xml` in an app designed specifically for privacy-first, on-device only processing of sensitive audio and text.
-**Learning:** This exposes sensitive user app data to Google Drive backups by default, contradicting the app's privacy promise. Furthermore, since the database is encrypted using a key derived from the Android Keystore (which is hardware-backed and NOT included in Google Drive backups), restoring the app to a new device from a backup would result in an unusable, corrupted database state.
-**Prevention:** Always disable `allowBackup` (`android:allowBackup="false"`) in privacy-focused Android applications, especially when relying on Keystore for database encryption, unless explicitly managing `backupAgent` and `dataExtractionRules`.
+## 2024-05-24 - Command Injection in FFmpegKit
+**Vulnerability:** Constructing string-based commands for FFmpegKit using unsanitized file paths (even if attempting naive `.replace` escaping) allows for command injection.
+**Learning:** Naive `.replace()` escaping for absolute paths is insufficient and error-prone. The `executeAsync(String command)` method interprets the entire string as a command line, making it susceptible to injection if a malicious filename is used.
+**Prevention:** Always use `executeWithArgumentsAsync(arrayOf(...))` which explicitly passes arguments as an array, completely bypassing shell-like command interpretation and mitigating injection risks.
