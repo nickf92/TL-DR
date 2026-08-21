@@ -106,7 +106,9 @@ fun TranscriptionBottomSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(
+                        onClickLabel = "Apri l'app completa"
+                    ) {
                         if (!isAppOpened) {
                             isAppOpened = true
                             onOpenApp()
@@ -254,6 +256,7 @@ fun TranscriptionBottomSheet(
                             ) {
                                 FilterChip(
                                     selected = isCleaned,
+                                    enabled = displayText.isNotEmpty(),
                                     onClick = {
                                         val nextCleaned = !isCleaned
                                         isCleaned = nextCleaned
@@ -290,6 +293,7 @@ fun TranscriptionBottomSheet(
                             ) {
                                 OutlinedButton(
                                     onClick = { onShareClick(displayText) },
+                                    enabled = displayText.isNotEmpty(),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -298,6 +302,7 @@ fun TranscriptionBottomSheet(
                                 }
 
                                 Button(
+                                    enabled = displayText.isNotEmpty(),
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onCopyClick(displayText)
