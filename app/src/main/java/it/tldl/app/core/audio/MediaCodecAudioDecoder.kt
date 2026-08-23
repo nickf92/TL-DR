@@ -112,13 +112,15 @@ class MediaCodecAudioDecoder : AudioDecoder {
 
         val monoPcm = if (channelCount > 1) {
             val numFrames = rawPcm.size / channelCount
-            ShortArray(numFrames) { i ->
+            val arr = ShortArray(numFrames)
+            for (i in 0 until numFrames) {
                 var sum = 0L
                 for (c in 0 until channelCount) {
                     sum += rawPcm[i * channelCount + c]
                 }
-                (sum / channelCount).toShort()
+                arr[i] = (sum / channelCount).toShort()
             }
+            arr
         } else {
             rawPcm
         }

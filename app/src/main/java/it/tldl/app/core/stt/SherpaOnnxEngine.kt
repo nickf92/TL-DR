@@ -80,7 +80,10 @@ class SherpaOnnxEngine : SpeechToTextEngine {
         val engine = onlineRecognizer!!
         val stream = engine.createStream()
         return try {
-            val floatSamples = FloatArray(samples.size) { samples[it] / 32768.0f }
+            val floatSamples = FloatArray(samples.size)
+            for (i in samples.indices) {
+                floatSamples[i] = samples[i] / 32768.0f
+            }
             val chunkSize = 16000
             val totalChunks = (floatSamples.size + chunkSize - 1) / chunkSize
             var fullResult = ""
@@ -109,7 +112,10 @@ class SherpaOnnxEngine : SpeechToTextEngine {
         onProgress: (progressPercent: Int, partialText: String) -> Unit
     ): String {
         val engine = offlineRecognizer!!
-        val floatSamples = FloatArray(samples.size) { samples[it] / 32768.0f }
+        val floatSamples = FloatArray(samples.size)
+        for (i in samples.indices) {
+            floatSamples[i] = samples[i] / 32768.0f
+        }
         val totalSamples = floatSamples.size
         
         // Whisper operates on 30-second windows (30s * 16000Hz = 480,000 samples)
