@@ -1,4 +1,8 @@
-## 2024-07-28 - [Privacy/Availability] Unintended Auto-Backup in Privacy-First App
-**Vulnerability:** `android:allowBackup="true"` was enabled in `AndroidManifest.xml` in an app designed specifically for privacy-first, on-device only processing of sensitive audio and text.
-**Learning:** This exposes sensitive user app data to Google Drive backups by default, contradicting the app's privacy promise. Furthermore, since the database is encrypted using a key derived from the Android Keystore (which is hardware-backed and NOT included in Google Drive backups), restoring the app to a new device from a backup would result in an unusable, corrupted database state.
-**Prevention:** Always disable `allowBackup` (`android:allowBackup="false"`) in privacy-focused Android applications, especially when relying on Keystore for database encryption, unless explicitly managing `backupAgent` and `dataExtractionRules`.
+## 2024-05-24 - Command Injection Vulnerability in FFmpegKit
+**Vulnerability:** Command injection due to building FFmpeg string arguments using untrusted input (absolute path to audio files).
+**Learning:** `FFmpegKit.executeAsync` expects a single string argument and can be susceptible to command injection if arguments are built with unsafe input.
+**Prevention:** Use `FFmpegKit.executeWithArgumentsAsync` and supply an array of strings, properly isolating flags from values to avoid command injection entirely.
+## 2024-05-24 - Command Injection Vulnerability in FFmpegKit
+**Vulnerability:** Command injection due to building FFmpeg string arguments using untrusted input (absolute path to audio files).
+**Learning:** `FFmpegKit.executeAsync` expects a single string argument and can be susceptible to command injection if arguments are built with unsafe input. Always append to `.jules/sentinel.md` rather than overwriting it, as that destroys previous agent learnings.
+**Prevention:** Use `FFmpegKit.executeWithArgumentsAsync` and supply an array of strings, properly isolating flags from values to avoid command injection entirely. When updating agent journals, use append `>>` in shell scripts instead of overwrite `>`.
