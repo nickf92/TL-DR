@@ -1,14 +1,16 @@
 package it.tldl.app.core.database
 
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 class HistoryRepository(
     private val context: android.content.Context? = null,
     private val dao: TranscriptionDao? = null,
-    isOptInEnabled: Boolean = true
+    isOptInEnabled: Boolean = false
 ) {
     // RAM Session Store (Default behavior)
     private val sessionMemoryStore = java.util.Collections.synchronizedList(mutableListOf<TranscriptionEntity>())
+    private val nextSessionId = AtomicLong(-1L)
 
     private var _isOptInEnabledState: Boolean = isOptInEnabled
 
@@ -16,7 +18,7 @@ class HistoryRepository(
         get() {
             context?.let { ctx ->
                 val prefs = ctx.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
-                return prefs.getBoolean("enable_history_opt_in", true)
+                return prefs.getBoolean("enable_history_opt_in", false)
             }
             return _isOptInEnabledState
         }
@@ -39,21 +41,22 @@ class HistoryRepository(
     }
 
     suspend fun saveTranscription(fileName: String, text: String, durationSeconds: Int = 0) {
-        val entity = TranscriptionEntity(
+        val persistentEntity = TranscriptionEntity(
             fileName = fileName,
             transcribedText = text,
             durationSeconds = durationSeconds
         )
+        val sessionEntity = persistentEntity.copy(id = nextSessionId.getAndDecrement())
 
         // Salva sempre in RAM per la sessione corrente
         synchronized(sessionMemoryStore) {
-            sessionMemoryStore.add(0, entity)
+            sessionMemoryStore.add(0, sessionEntity)
             sessionFlow.value = sessionMemoryStore.toList()
         }
 
         // Salva nel database cifrato solo se l'utente ha attivato l'opt-in nelle impostazioni
         if (isOptInEnabled && dao != null) {
-            dao.insert(entity)
+            dao.insert(persistentEntity)
         }
     }
 
@@ -102,7 +105,7 @@ class HistoryRepository(
             return INSTANCE ?: synchronized(this) {
                 val appContext = context.applicationContext
                 val prefs = appContext.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
-                val isOptIn = prefs.getBoolean("enable_history_opt_in", true)
+                val isOptIn = prefs.getBoolean("enable_history_opt_in", false)
                 val db = try {
                     DatabaseProvider.getDatabase(appContext)
                 } catch (t: Throwable) {
