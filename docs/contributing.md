@@ -83,6 +83,19 @@ Per eseguire tutti i test unitari locali via CLI:
 ./gradlew testDebugUnitTest
 ```
 
+### Verifica della release
+
+Prima di distribuire una versione eseguire:
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleRelease
+```
+
+La build locale e la CI producono intenzionalmente una release non firmata nella
+directory `app/build/outputs/apk/release/`. La firma di produzione deve essere
+fornita dalla pipeline di distribuzione o da Android Studio; la chiave debug non
+deve essere usata per artefatti distribuiti.
+
 ---
 
 ## 📋 4. Guida per l'Invio di Pull Request (PR)
