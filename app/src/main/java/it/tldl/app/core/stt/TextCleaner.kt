@@ -124,6 +124,7 @@ class TextCleaner(
             val generatedTokens = mutableListOf<Long>()
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
+            var reusableLogitsArray = FloatArray(0)
 
             try {
                 for (step in 0 until maxNewTokens) {
@@ -147,14 +148,26 @@ class TextCleaner(
                             val floatBuffer = logitsTensor.floatBuffer
 
                             val offset = (seqLen - 1) * vocabSize
+                            val readLength = minOf(vocabSize, floatBuffer.capacity() - offset)
+
+                            // Reallocate the array only if necessary
+                            if (reusableLogitsArray.size < readLength) {
+                                reusableLogitsArray = FloatArray(readLength)
+                            }
+
+                            // Bulk get operation
+                            val currentPos = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(reusableLogitsArray, 0, readLength)
+                            floatBuffer.position(currentPos)
+
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
-                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            for (i in 0 until readLength) {
+                                val valAtI = reusableLogitsArray[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
