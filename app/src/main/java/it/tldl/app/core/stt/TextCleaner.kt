@@ -126,6 +126,8 @@ class TextCleaner(
             val maxNewTokens = 128
 
             try {
+                // Pre-allocate a reusable FloatArray to avoid GC churn in tight loop
+                var floatCache = FloatArray(0)
                 for (step in 0 until maxNewTokens) {
                     val inputShape = longArrayOf(1, currentTokens.size.toLong())
                     val inputBuffer = java.nio.LongBuffer.wrap(currentTokens.toLongArray())
@@ -150,11 +152,25 @@ class TextCleaner(
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
                             val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            val lengthToRead = limit - offset
+
+                            // Reallocate if needed
+                            if (floatCache.size < lengthToRead) {
+                                floatCache = FloatArray(lengthToRead)
+                            }
+
+                            // Bulk read from buffer to primitive array
+                            val originalPosition = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(floatCache, 0, lengthToRead)
+                            floatBuffer.position(originalPosition)
+
+                            val arr = floatCache // local reference to avoid properties access overhead if any
+                            for (i in 0 until lengthToRead) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
