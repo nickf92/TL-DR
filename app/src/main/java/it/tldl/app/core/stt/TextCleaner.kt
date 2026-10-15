@@ -115,6 +115,7 @@ class TextCleaner(
             val inputTokens = tokenizer.encode(formattedChatPrompt)
             if (inputTokens.isEmpty()) return cleanRuleBased(rawText)
 
+            var reusableLogitsArray: FloatArray? = null
             val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
             val sessionOptions = ai.onnxruntime.OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(2)
@@ -147,14 +148,25 @@ class TextCleaner(
                             val floatBuffer = logitsTensor.floatBuffer
 
                             val offset = (seqLen - 1) * vocabSize
+
+                            val lengthToRead = minOf(vocabSize, floatBuffer.capacity() - offset)
+                            if (reusableLogitsArray == null || reusableLogitsArray!!.size < lengthToRead) {
+                                reusableLogitsArray = FloatArray(lengthToRead)
+                            }
+                            val arr = reusableLogitsArray!!
+
+                            val originalPos = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(arr, 0, lengthToRead)
+                            floatBuffer.position(originalPos)
+
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
-                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            for (i in 0 until lengthToRead) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
