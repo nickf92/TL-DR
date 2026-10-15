@@ -1,0 +1,3 @@
+## 2024-05-24 - Jetpack Compose Toggleable Target
+**Learning:** When using `Modifier.toggleable` on a parent `Row` to increase the touch target for an inner `Switch`, ensure `onCheckedChange` of the inner switch is set to `null` to avoid conflicting state updates. Additionally, when searching/replacing text in files with repeated identical structures, limit the replace logic to the specific UI elements (e.g. splitting by section comments) to prevent unintended side effects on unrelated components.
+**Action:** Always use `.toggleable(value = ..., onValueChange = ..., role = Role.Switch)` on the container and `onCheckedChange = null` on the child `Switch`. Be very precise in automated text replacements to avoid global mutations of unrelated UI sections.
