@@ -122,6 +122,7 @@ class TextCleaner(
             
             val session = env.createSession(modelFile.absolutePath, sessionOptions)
             val generatedTokens = mutableListOf<Long>()
+            var reusableLogitsArray: FloatArray? = null
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
 
@@ -150,11 +151,21 @@ class TextCleaner(
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
                             val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            val sliceSize = limit - offset
+                            if (reusableLogitsArray == null || reusableLogitsArray!!.size < sliceSize) {
+                                reusableLogitsArray = FloatArray(sliceSize)
+                            }
+                            val arr = reusableLogitsArray!!
+                            val originalPos = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(arr, 0, sliceSize)
+                            floatBuffer.position(originalPos)
+
+                            for (i in 0 until sliceSize) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
