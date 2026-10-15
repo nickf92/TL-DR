@@ -125,6 +125,9 @@ class TextCleaner(
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
 
+            // Reusable buffer to avoid GC pressure and JNI boundary-checking overhead
+            var logitsArray: FloatArray? = null
+
             try {
                 for (step in 0 until maxNewTokens) {
                     val inputShape = longArrayOf(1, currentTokens.size.toLong())
@@ -149,12 +152,26 @@ class TextCleaner(
                             val offset = (seqLen - 1) * vocabSize
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
-                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            val length = minOf(vocabSize, floatBuffer.capacity() - offset)
+
+                            // Initialize or resize reusable array if needed
+                            if (logitsArray == null || logitsArray!!.size < length) {
+                                logitsArray = FloatArray(length)
+                            }
+
+                            val arr = logitsArray!!
+
+                            // Bulk read from NIO buffer to avoid JNI overhead per item
+                            val oldPos = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(arr, 0, length)
+                            floatBuffer.position(oldPos)
+
+                            for (i in 0 until length) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
