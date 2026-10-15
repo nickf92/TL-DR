@@ -14,6 +14,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -302,7 +304,14 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = isCleanerEnabled,
+                                role = Role.Switch,
+                                onValueChange = { viewModel.toggleTextCleaner(it) }
+                            )
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -317,7 +326,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = isCleanerEnabled,
-                            onCheckedChange = { viewModel.toggleTextCleaner(it) }
+                            onCheckedChange = null
                         )
                     }
                 }
@@ -330,7 +339,14 @@ fun SettingsScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = isHistoryOptIn,
+                                role = Role.Switch,
+                                onValueChange = { viewModel.toggleHistoryOptIn(it) }
+                            )
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -345,7 +361,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Switch(
                             checked = isHistoryOptIn,
-                            onCheckedChange = { viewModel.toggleHistoryOptIn(it) }
+                            onCheckedChange = null
                         )
                     }
                 }
