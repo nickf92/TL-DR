@@ -1,0 +1,3 @@
+## $(date +%Y-%m-%d) - Disable actions when empty & DragHandle Accessibility
+**Learning:** In Compose, an empty text state requires actively disabling action buttons (Copy/Share) and chips (Clean) tied to that text using the `enabled` modifier, preventing non-functional taps. Additionally, `Modifier.clickable` provides `onClickLabel` which is crucial for custom components like BottomSheet drag handles to inform screen readers of their action.
+**Action:** Always check the data states tied to actions and map them directly to `enabled` state. For custom interactive UI pieces, explicitly assign an `onClickLabel` for screen readers.
