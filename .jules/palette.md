@@ -1,0 +1,3 @@
+## 2024-05-24 - Jetpack Compose Switch Accessibility
+**Learning:** In Jetpack Compose, wrapping a `Switch` and its descriptive text inside a `Row` and setting the `toggleable` modifier on the `Row` itself (while passing `onCheckedChange = null` to the `Switch`) dramatically improves accessibility. It creates a single, larger, unified touch target that screen readers announce as a single toggleable element, rather than treating the text and the switch as separate entities.
+**Action:** Always apply `Modifier.toggleable` (with `Role.Switch`) to the parent container of a `Switch` and its label, and remove the click handler from the `Switch` itself to ensure a seamless screen reader experience and larger touch targets.
