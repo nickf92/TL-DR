@@ -124,6 +124,7 @@ class TextCleaner(
             val generatedTokens = mutableListOf<Long>()
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
+            var logitsArray = FloatArray(0)
 
             try {
                 for (step in 0 until maxNewTokens) {
@@ -149,12 +150,25 @@ class TextCleaner(
                             val offset = (seqLen - 1) * vocabSize
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
-                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            val elementsToRead = minOf(vocabSize, floatBuffer.capacity() - offset)
+
+                            // ⚡ Bolt Optimization:
+                            // Calling `.get(index)` on Direct NIO Buffers inside a tight loop causes massive JNI overhead.
+                            // Bulk reading into a primitive array is dramatically faster for argmax calculation.
+                            if (logitsArray.size < elementsToRead) {
+                                logitsArray = FloatArray(elementsToRead)
+                            }
+
+                            val originalPosition = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(logitsArray, 0, elementsToRead)
+                            floatBuffer.position(originalPosition)
+
+                            for (i in 0 until elementsToRead) {
+                                val valAtI = logitsArray[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
