@@ -1,3 +1,3 @@
-## 2024-05-24 - Pre-compiling Regex in text processing
-**Learning:** In a codebase heavily relying on text parsing (STT engine), inline Regex compilation can cause significant overhead.
-**Action:** Always pre-compile `Regex` instances into `companion object` constants when used inside text manipulation loops like `TextCleaner.kt` and `BpeTokenizer.kt`.
+## 2024-08-04 - JNI Buffer Read Optimization Overhead
+**Learning:** Calling `.get(i)` directly on a direct NIO Buffer like `FloatBuffer` inside a hot inner loop incurs major JNI and bounds checking overhead. Replacing this with a bulk `.get` array copy avoids the bounds checking per item. Additionally, when extracting data from these buffers within loops (e.g. iterating over token logits), the buffer to copy to should be pre-allocated outside the loop to avoid heavy garbage collection (GC) allocation overhead on each pass.
+**Action:** When working with direct NIO buffers in performance-critical code loops (like LLM text generation), pre-allocate a primitive array variable before the loop and use `FloatBuffer.get(array, offset, length)` to do a bulk copy, rather than accessing elements individually.
