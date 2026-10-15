@@ -124,12 +124,17 @@ class TextCleaner(
             val generatedTokens = mutableListOf<Long>()
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
+            var reusableLogitsArray: FloatArray? = null
 
             try {
                 for (step in 0 until maxNewTokens) {
                     val inputShape = longArrayOf(1, currentTokens.size.toLong())
                     val inputBuffer = java.nio.LongBuffer.wrap(currentTokens.toLongArray())
-                    val maskBuffer = java.nio.LongBuffer.wrap(LongArray(currentTokens.size) { 1L })
+                    val maskArray = LongArray(currentTokens.size)
+                    for (i in maskArray.indices) {
+                        maskArray[i] = 1L
+                    }
+                    val maskBuffer = java.nio.LongBuffer.wrap(maskArray)
                     
                     val inputTensor = ai.onnxruntime.OnnxTensor.createTensor(env, inputBuffer, inputShape)
                     val maskTensor = ai.onnxruntime.OnnxTensor.createTensor(env, maskBuffer, inputShape)
@@ -150,11 +155,23 @@ class TextCleaner(
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
                             val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            val length = limit - offset
+
+                            if (reusableLogitsArray == null || reusableLogitsArray!!.size < length) {
+                                reusableLogitsArray = FloatArray(length)
+                            }
+                            val arr = reusableLogitsArray!!
+
+                            val originalPos = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            floatBuffer.get(arr, 0, length)
+                            floatBuffer.position(originalPos)
+
+                            for (i in 0 until length) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
