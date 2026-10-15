@@ -125,6 +125,9 @@ class TextCleaner(
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
 
+            // Reusable buffer to avoid GC pressure in tight loop
+            var reusableFloatArray: FloatArray? = null
+
             try {
                 for (step in 0 until maxNewTokens) {
                     val inputShape = longArrayOf(1, currentTokens.size.toLong())
@@ -147,14 +150,27 @@ class TextCleaner(
                             val floatBuffer = logitsTensor.floatBuffer
 
                             val offset = (seqLen - 1) * vocabSize
+                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
+                            val length = limit - offset
+
+                            // Reallocate only if necessary
+                            if (reusableFloatArray == null || reusableFloatArray!!.size < length) {
+                                reusableFloatArray = FloatArray(length)
+                            }
+
+                            val originalPos = floatBuffer.position()
+                            floatBuffer.position(offset)
+                            val arr = reusableFloatArray!!
+                            floatBuffer.get(arr, 0, length)
+                            floatBuffer.position(originalPos)
+
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
-                            val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            for (i in 0 until length) {
+                                val valAtI = arr[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
