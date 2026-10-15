@@ -1,0 +1,3 @@
+## 2024-06-25 - Jetpack Compose Settings Switch Accessibility
+**Learning:** When using `Switch` components embedded inside a `Row` layout as toggleable list items in Jetpack Compose, the default setup only provides a touch target on the `Switch` itself, and screen readers will announce the text separately from the interactive control.
+**Action:** Always apply `Modifier.toggleable` (with appropriate `Role`, such as `Role.Switch`) to the parent container (e.g., `Row`) and set `onCheckedChange = null` on the inner `Switch` component. This maximizes touch targets and creates a single unified focusable element for screen readers.
