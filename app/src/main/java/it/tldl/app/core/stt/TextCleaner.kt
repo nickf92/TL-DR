@@ -125,6 +125,9 @@ class TextCleaner(
             val currentTokens = inputTokens.toMutableList()
             val maxNewTokens = 128
 
+            // Pre-allocate a reusable array for bulk float buffer reads to avoid JNI overhead in tight loops
+            var logitsArray = FloatArray(0)
+
             try {
                 for (step in 0 until maxNewTokens) {
                     val inputShape = longArrayOf(1, currentTokens.size.toLong())
@@ -150,11 +153,20 @@ class TextCleaner(
                             var maxIdx = 0
                             var maxVal = -Float.MAX_VALUE
                             val limit = minOf(offset + vocabSize, floatBuffer.capacity())
-                            for (i in offset until limit) {
-                                val valAtI = floatBuffer.get(i)
+                            val length = limit - offset
+
+                            if (logitsArray.size < length) {
+                                logitsArray = FloatArray(length)
+                            }
+
+                            floatBuffer.position(offset)
+                            floatBuffer.get(logitsArray, 0, length)
+
+                            for (i in 0 until length) {
+                                val valAtI = logitsArray[i]
                                 if (valAtI > maxVal) {
                                     maxVal = valAtI
-                                    maxIdx = i - offset
+                                    maxIdx = i
                                 }
                             }
                             nextTokenId = maxIdx.toLong()
