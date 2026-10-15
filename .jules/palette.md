@@ -1,0 +1,3 @@
+## $(date +%Y-%m-%d) - Jetpack Compose Switch Accessibility
+**Learning:** For Jetpack Compose, applying `Modifier.toggleable` with `Role.Switch` to parent containers like `Row` while setting the inner switch's `onCheckedChange` to null creates a much better UX. This expands the touch target to the entire row and creates a single unified focusable element for screen readers, rather than having the text and the switch act separately.
+**Action:** Always check if switches/checkboxes are isolated components or part of a larger row/card. If they have accompanying text, move the toggle functionality to the parent container.
