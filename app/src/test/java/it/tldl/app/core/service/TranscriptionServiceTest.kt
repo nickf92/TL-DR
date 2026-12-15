@@ -1,109 +1,94 @@
 package it.tldl.app.core.service
 
 import android.content.Intent
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
+import android.os.Looper
+import it.tldl.app.core.session.TranscriptionSession
+import it.tldl.app.core.session.TranscriptionSessions
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import java.io.File
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TranscriptionServiceTest {
 
-    @Test
-    fun `service should start in Idle state`() = runTest {
-        val controller = Robolectric.buildService(TranscriptionService::class.java)
-        val service = controller.create().get()
-        
-        val currentState = TranscriptionService.state.value
-        assertTrue(currentState is TranscriptionState.Idle)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val gate = CompletableDeferred<Unit>()
+    private lateinit var session: TranscriptionSession
+
+    @Before
+    fun setUp() {
+        session = TranscriptionSession(scope, transcriber = { _, onState ->
+            onState(TranscriptionState.Decoding)
+            gate.await()
+            onState(TranscriptionState.Success("fatto"))
+        })
+        TranscriptionSessions.set(session)
     }
 
-    @Test
-    fun `service should transition to Decoding when ACTION_START is received`() = runTest {
-        val controller = Robolectric.buildService(TranscriptionService::class.java)
-        val service = controller.create().get()
-        
-        val intent = Intent(service, TranscriptionService::class.java).apply {
+    @After
+    fun tearDown() {
+        scope.cancel()
+        TranscriptionSessions.set(null)
+    }
+
+    private fun startedService(): TranscriptionService {
+        val service = Robolectric.buildService(TranscriptionService::class.java).create().get()
+        service.onStartCommand(Intent(service, TranscriptionService::class.java).apply {
             action = TranscriptionService.ACTION_START
-            putExtra(TranscriptionService.EXTRA_AUDIO_PATH, "/dummy/path.opus")
-        }
-        
-        service.onStartCommand(intent, 0, 1)
-        
-        // This should trigger the state change. 
-        // Note: Since it's in a coroutine, we might need to wait or use a more synchronous approach for the test.
-        assertTrue(TranscriptionService.state.value is TranscriptionState.Decoding)
+        }, 0, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        return service
     }
 
-    @Test
-    fun `service should transition to Idle when ACTION_CANCEL is received`() = runTest {
-        val controller = Robolectric.buildService(TranscriptionService::class.java)
-        val service = controller.create().get()
-
-        val cancelIntent = Intent(service, TranscriptionService::class.java).apply {
-            action = TranscriptionService.ACTION_CANCEL
-        }
-
-        service.onStartCommand(cancelIntent, 0, 2)
-
-        assertTrue(TranscriptionService.state.value is TranscriptionState.Idle)
-    }
+    private fun audio() = File.createTempFile("input_audio_", ".ogg").apply { writeText("audio") }
 
     @Test
-    fun `ACTION_START without audio reports an error and stops the service`() = runTest {
-        val controller = Robolectric.buildService(TranscriptionService::class.java)
-        val service = controller.create().get()
+    fun `without work the service stops at once`() {
+        val service = startedService()
 
-        val intent = Intent(service, TranscriptionService::class.java).apply {
-            action = TranscriptionService.ACTION_START
-        }
-
-        service.onStartCommand(intent, 0, 3)
-
-        val state = TranscriptionService.state.value
-        assertTrue(state is TranscriptionState.Error)
-        assertEquals("Nessun file audio ricevuto", (state as TranscriptionState.Error).message)
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
 
     @Test
-    fun `a new share never shows the result of the previous transcription`() = restoringIdle {
-        TranscriptionService.reportImportFailure("vecchio errore")
+    fun `the service stays in the foreground until the queue is empty`() {
+        val id = session.submit { audio() }
+        val service = startedService()
 
-        TranscriptionService.prepareForNewAudio()
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertEquals(TranscriptionState.Decoding, session.observe(id)!!.value)
 
-        assertTrue(TranscriptionService.state.value is TranscriptionState.Decoding)
+        gate.complete(Unit)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(TranscriptionState.Success("fatto"), session.observe(id)!!.value)
+        assertTrue(shadowOf(service).isStoppedBySelf)
     }
 
     @Test
-    fun `an unreadable shared audio ends in an error state`() = restoringIdle {
-        TranscriptionService.prepareForNewAudio()
+    fun `the notification's cancel stops that request and then the service`() {
+        val id = session.submit { audio() }
+        val service = startedService()
 
-        TranscriptionService.reportImportFailure("Impossibile leggere il file audio")
+        service.onStartCommand(Intent(service, TranscriptionService::class.java).apply {
+            action = TranscriptionService.ACTION_CANCEL
+            putExtra(TranscriptionService.EXTRA_REQUEST_ID, id)
+        }, 0, 2)
+        shadowOf(Looper.getMainLooper()).idle()
 
-        val state = TranscriptionService.state.value
-        assertTrue(state is TranscriptionState.Error)
-        assertEquals("Impossibile leggere il file audio", (state as TranscriptionState.Error).message)
-    }
-
-    /** The state is static: put it back to Idle so the order of the tests does not matter. */
-    private fun restoringIdle(block: () -> Unit) {
-        try {
-            block()
-        } finally {
-            val service = Robolectric.buildService(TranscriptionService::class.java).create().get()
-            service.onStartCommand(
-                Intent(service, TranscriptionService::class.java).apply { action = TranscriptionService.ACTION_CANCEL },
-                0,
-                99
-            )
-        }
+        assertEquals(TranscriptionState.Cancelled, session.observe(id)!!.value)
+        assertTrue(shadowOf(service).isStoppedBySelf)
     }
 }

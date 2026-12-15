@@ -19,27 +19,23 @@ import androidx.compose.runtime.setValue
 import it.tldl.app.core.audio.SharedAudioImporter
 import it.tldl.app.core.service.TranscriptionService
 import it.tldl.app.core.service.TranscriptionState
+import it.tldl.app.core.session.TranscriptionSession
+import it.tldl.app.core.session.TranscriptionSessions
 import it.tldl.app.ui.TranscriptionBottomSheet
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 class TransparentShareActivity : ComponentActivity() {
 
     companion object {
-        /** Copies of shared audio; not tied to the activity, which a rotation recreates. */
-        private val importScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-        private const val KEY_AUDIO_PATH = "audio_path"
+        private const val KEY_REQUEST_ID = "request_id"
     }
 
+    private lateinit var session: TranscriptionSession
+    /** The transcription this sheet shows: the only one whose state and audio it reads. */
+    private var requestId: Long? = null
     private var activeMediaPlayer: android.media.MediaPlayer? = null
-    /** The copied audio this sheet plays back and deletes when it closes for good. */
-    private var audioFile by mutableStateOf<File?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,22 +56,27 @@ class TransparentShareActivity : ComponentActivity() {
             }
         } else null
 
-        // After a rotation, or reopened from the notification: the audio of the same transcription.
-        audioFile = SharedAudioImporter.ownedAudio(
-            cacheDir,
-            savedInstanceState?.getString(KEY_AUDIO_PATH)
-                ?: intent?.getStringExtra(TranscriptionService.EXTRA_AUDIO_PATH)
-        )?.takeIf { it.exists() }
+        session = TranscriptionSessions.get(this)
+        // After a rotation, or reopened from the notification: the same transcription.
+        requestId = savedInstanceState?.takeIf { it.containsKey(KEY_REQUEST_ID) }?.getLong(KEY_REQUEST_ID)
+            ?: intent?.getLongExtra(TranscriptionService.EXTRA_REQUEST_ID, -1L)?.takeIf { it >= 0 }
 
-        // Prevent restarting transcription service on orientation change or config change
-        if (savedInstanceState == null && audioUri != null) {
-            TranscriptionService.prepareForNewAudio()
-            startTranscriptionService(audioUri)
+        if (savedInstanceState == null && requestId == null && audioUri != null) {
+            requestId = submit(audioUri)
         }
+
+        val requestState: StateFlow<TranscriptionState> = requestId?.let { session.observe(it) }
+            ?: MutableStateFlow(
+                TranscriptionState.Error(
+                    if (requestId == null) "Nessun file audio ricevuto"
+                    // The process was restarted: the transcription it ran is gone.
+                    else "Trascrizione non più disponibile"
+                )
+            )
 
         setContent {
             it.tldl.app.ui.theme.TLDLTheme {
-                val state by TranscriptionService.state.collectAsState()
+                val state by requestState.collectAsState()
                 var isAudioPlaying by remember { mutableStateOf(false) }
                 var playbackPositionMs by remember { mutableLongStateOf(0L) }
                 var playbackDurationMs by remember { mutableLongStateOf(0L) }
@@ -105,17 +106,19 @@ class TransparentShareActivity : ComponentActivity() {
                     is TranscriptionState.Transcribing -> (state as TranscriptionState.Transcribing).partialText
                     is TranscriptionState.Success -> (state as TranscriptionState.Success).text
                     is TranscriptionState.Error -> "Errore: ${(state as TranscriptionState.Error).message}"
+                    is TranscriptionState.Cancelled -> "Trascrizione annullata"
                     else -> ""
                 }
 
-                val isFinished = state is TranscriptionState.Success || state is TranscriptionState.Error
+                val isFinished = state.isTerminal
 
                 TranscriptionBottomSheet(
                     progressPercent = progressPercent,
                     transcribedText = transcribedText,
                     isFinished = isFinished,
                     isPlayingAudio = isAudioPlaying,
-                    isAudioAvailable = audioFile != null,
+                    // Read again at every state change: the audio is ready once copied.
+                    isAudioAvailable = requestId?.let { id -> session.audioOf(id) } != null,
                     playbackPositionMs = playbackPositionMs,
                     playbackDurationMs = playbackDurationMs,
                     onCopyClick = { textToCopy ->
@@ -155,14 +158,7 @@ class TransparentShareActivity : ComponentActivity() {
                         finish()
                     },
                     onCancelClick = {
-                        val cancelIntent = Intent(this@TransparentShareActivity, TranscriptionService::class.java).apply {
-                            action = TranscriptionService.ACTION_CANCEL
-                        }
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                            startForegroundService(cancelIntent)
-                        } else {
-                            startService(cancelIntent)
-                        }
+                        requestId?.let { session.cancel(it) }
                         finish()
                     }
                 )
@@ -171,8 +167,8 @@ class TransparentShareActivity : ComponentActivity() {
     }
 
     private fun toggleAudioPlayback(onStateChanged: (Boolean) -> Unit) {
-        val file = audioFile
-        if (file == null || !file.exists()) {
+        val file = requestId?.let { session.audioOf(it) }
+        if (file == null) {
             Toast.makeText(this, "File audio non disponibile", Toast.LENGTH_SHORT).show()
             onStateChanged(false)
             return
@@ -214,7 +210,7 @@ class TransparentShareActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        audioFile?.let { outState.putString(KEY_AUDIO_PATH, it.absolutePath) }
+        requestId?.let { outState.putLong(KEY_REQUEST_ID, it) }
     }
 
     override fun onDestroy() {
@@ -225,50 +221,32 @@ class TransparentShareActivity : ComponentActivity() {
         } catch (e: Exception) {}
         activeMediaPlayer = null
 
-        // Closed for good (not a rotation): the audio is no longer needed, unless the service is
-        // still transcribing it. In that case the orphan cleanup deletes it later.
-        val state = TranscriptionService.state.value
-        if (isFinishing && (state is TranscriptionState.Success || state is TranscriptionState.Error)) {
-            audioFile?.delete()
-        }
+        // Closed for good (not a rotation): the session may delete the audio.
+        if (isFinishing) requestId?.let { session.release(it) }
     }
 
-    private fun startTranscriptionService(uri: Uri) {
-        // The copy runs off the main thread so the sheet appears at once, and in a scope that
-        // outlives the activity so a rotation during the copy does not lose the audio.
+    /** Queues the shared audio in the session and keeps the process in the foreground for it. */
+    private fun submit(uri: Uri): Long {
         val appContext = applicationContext
         val resolver = contentResolver
-        importScope.launch {
-            SharedAudioImporter.deleteOrphans(appContext.cacheDir)
-            val cacheFile = try {
-                val target = SharedAudioImporter.cacheFileFor(appContext.cacheDir, resolver.getType(uri))
-                audioFile = target
-                SharedAudioImporter.import(resolver, uri, target)
-            } catch (e: Exception) {
-                android.util.Log.e("TransparentShareActivity", "Cannot read the shared audio", e)
-                TranscriptionService.reportImportFailure("Impossibile leggere il file audio")
-                return@launch
-            }
-
-            val intent = Intent(appContext, TranscriptionService::class.java).apply {
-                action = TranscriptionService.ACTION_START
-                putExtra(TranscriptionService.EXTRA_AUDIO_PATH, cacheFile.absolutePath)
-            }
-            try {
-                withContext(Dispatchers.Main) {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                        appContext.startForegroundService(intent)
-                    } else {
-                        appContext.startService(intent)
-                    }
-                }
-            } catch (e: Exception) {
-                // e.g. the sheet was closed during the copy and the app is no longer in the foreground.
-                android.util.Log.e("TransparentShareActivity", "Cannot start the transcription", e)
-                cacheFile.delete()
-                TranscriptionService.reportImportFailure("Impossibile avviare la trascrizione")
-            }
+        val id = session.submit {
+            val target = SharedAudioImporter.cacheFileFor(appContext.cacheDir, resolver.getType(uri))
+            SharedAudioImporter.import(resolver, uri, target)
         }
+        val intent = Intent(appContext, TranscriptionService::class.java).apply {
+            action = TranscriptionService.ACTION_START
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                appContext.startForegroundService(intent)
+            } else {
+                appContext.startService(intent)
+            }
+        } catch (e: Exception) {
+            // The transcription still runs, only without the foreground notification.
+            android.util.Log.e("TransparentShareActivity", "Cannot start the foreground service", e)
+        }
+        return id
     }
 
     private fun copyToClipboard(text: String) {

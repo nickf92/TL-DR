@@ -3,6 +3,8 @@ package it.tldl.app.core.stt
 import it.tldl.app.core.audio.AudioProcessor
 import it.tldl.app.core.database.HistoryRepository
 import it.tldl.app.core.service.TranscriptionState
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 
 class TranscriptionPipeline(
@@ -51,6 +53,8 @@ class TranscriptionPipeline(
                 rawResult
             }
 
+            // A cancelled transcription is neither saved nor reported as done.
+            currentCoroutineContext().ensureActive()
             historyRepository?.let { repo ->
                 try {
                     val displayName = if (audioFile.name.startsWith("input_audio_")) "Trascrizione Vocale" else audioFile.name
