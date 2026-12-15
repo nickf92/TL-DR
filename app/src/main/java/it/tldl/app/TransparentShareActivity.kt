@@ -23,6 +23,7 @@ import it.tldl.app.core.session.TranscriptionSession
 import it.tldl.app.core.session.TranscriptionSessions
 import it.tldl.app.ui.SheetPlayback
 import it.tldl.app.ui.TranscriptionBottomSheet
+import it.tldl.app.ui.sheetTitle
 import it.tldl.app.ui.sheetUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,6 +112,7 @@ class TransparentShareActivity : ComponentActivity() {
                 }
 
                 TranscriptionBottomSheet(
+                    title = sheetTitle(requestId?.let { id -> session.sourceOf(id) }),
                     uiState = sheetUiState(state),
                     playback = SheetPlayback(
                         isAvailable = isAudioAvailable,
