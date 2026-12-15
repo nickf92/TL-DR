@@ -1147,7 +1147,7 @@ fun HistoryItemCard(
                         Spacer(Modifier.width(8.dp))
                         val minutes = item.durationSeconds / 60
                         val seconds = item.durationSeconds % 60
-                        val durationStr = String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+                        val durationStr = String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
                         Surface(
                             shape = MaterialTheme.shapes.extraSmall,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh
