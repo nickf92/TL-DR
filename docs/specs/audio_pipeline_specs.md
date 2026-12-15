@@ -1,85 +1,57 @@
-# Specifica Tecnica: Pipeline di Decodifica Audio (`AudioProcessor`)
+# Specifica Tecnica: Pipeline di Decodifica Audio (`AudioEngine`)
 
 **Modulo:** `it.tldl.app.core.audio`  
-**Data:** 22 Luglio 2026  
+**Aggiornata:** 15 dicembre 2026 (streaming #129, rimozione FFmpegKit #141)  
 **Stato:** Approvato
 
 ---
 
-## 1. Obiettivo ed Architettura Generale
+## 1. Obiettivo ed architettura
 
-Il modulo `AudioProcessor` ha la responsabilità di convertire qualsiasi file audio o messaggio vocale in ingresso (proveniente dallo Share Intent di WhatsApp, Telegram, Signal o altre app) in un formato **PCM raw unificato a 16000 Hz, Mono, 16-bit Little-Endian**, ovvero il formato standard richiesto dal motore STT `sherpa-onnx`.
+`AudioEngine` (alias `AudioProcessor`) converte qualsiasi vocale condiviso (WhatsApp, Telegram, Signal o altre app) in **PCM 16000 Hz, mono, 16 bit**, il formato richiesto da `sherpa-onnx`.
 
-La decodifica adotta il pattern **Strategy con Fallback Ibrido**:
-1. **Decodificatore Primario (`MediaCodecAudioDecoder`):** Sfrutta gli estrattori e i codec hardware nativi del sistema operativo Android (`MediaExtractor` e `MediaCodec`). Riduce le dimensioni dell'APK e il consumo energetico.
-2. **Decodificatore di Fallback (`FFmpegAudioDecoder`):** Interviene qualora `MediaCodec` fallisca la decodifica (es. per contenitori o codec non riconosciuti nativamente da Android). Sfrutta la libreria C++ `FFmpegKit` (versione audio-only).
-
----
-
-## 2. Diagramma del Flusso di Decodifica
+- **Un solo decoder, quello di sistema (`MediaCodecAudioDecoder`):** `MediaExtractor` riconosce il contenitore dal contenuto del file, a prescindere dal nome, e `MediaCodec` decodifica, spesso in hardware. Non servono librerie native in più.
+- **FFmpegKit è stato rimosso (#141, decisione del 15/12/2026).** Il progetto ufficiale è ritirato, il fork di terzi era un rischio per la supply chain e le sue librerie non erano allineate a 16 KB (#125). Tutti i formati dei vocali sono coperti da MediaCodec. Un formato che Android non legge produce l'errore esplicito "Formato audio non supportato". `AudioEngine` accetta ancora un `fallbackDecoder` opzionale, come punto di estensione.
+- **Streaming (#129):** il decoder passa l'audio a blocchi (`AudioDecoder.decode(file, onTotalSamples, sink)`). Downmix e ricampionamento (`StreamingResampler`) avvengono blocco per blocco, e la pipeline collega decoder e motore STT con un `Channel` limitato. La memoria non dipende dalla durata del file.
 
 ```
-                 +--------------------------------+
-                 | Messaggio Audio (URI / Stream) |
-                 +---------------+----------------+
-                                 |
-                                 v
-                 +---------------+----------------+
-                 |     AudioProcessor.decode()    |
-                 +---------------+----------------+
-                                 |
-                        (Tentativo Primario)
-                                 v
-                +----------------------------------+
-                | MediaCodecAudioDecoder.decode()  |
-                +----------------+-----------------+
-                                 |
-                   +-------------+-------------+
-                   |                           |
-            (Esito OK)                    (Eccezione /
-                   |                       Errore Format)
-                   v                           |
-         +------------------+                  v
-         | ByteArray (PCM)  |     +----------------------------+
-         +------------------+     | FFmpegAudioDecoder.decode()|
-                                  +--------------+-------------+
-                                                 |
-                                     +-----------+-----------+
-                                     |                       |
-                              (Esito OK)               (Eccezione)
-                                     |                       |
-                                     v                       v
-                           +------------------+     +-------------------+
-                           | ByteArray (PCM)  |     | Propaga Eccezione |
-                           +------------------+     +-------------------+
+ Vocale condiviso (copia in cache)
+            |
+            v
+ AudioEngine.decode()  --- errore --->  "Formato audio non supportato"
+            |
+            v
+ MediaCodecAudioDecoder: MediaExtractor -> MediaCodec -> downmix -> StreamingResampler
+            |
+            v  blocchi PCM 16 kHz mono (Channel, max 8 in attesa)
+ SpeechToTextEngine.transcribe()
 ```
 
 ---
 
-## 3. Matrice dei Formati Audio Supportati
+## 2. Formati supportati
 
-| Formato Audio / Contenitore | Estensione Tipica | Decodificatore Primario (`MediaCodec`) | Fallback (`FFmpegKit`) | Note |
-| :--- | :--- | :--- | :--- | :--- |
-| **Opus (Ogg container)** | `.opus`, `.ogg` | Native Android 10+ | Supportato | Formato standard dei vocali **WhatsApp** |
-| **AAC / M4A** | `.m4a`, `.aac` | Hardware-accelerated | Supportato | Formato standard dei vocali **Telegram** |
-| **MP3** | `.mp3` | Hardware-accelerated | Supportato | Audio generico |
-| **FLAC** | `.flac` | Lossless native | Supportato | Audio generico ad alta fedeltà |
-| **AMR-NB / AMR-WB** | `.amr` | Supported | Supportato | Registrazioni telefoniche o vocali vecchi |
-| **WAV** | `.wav` | PCM Direct Parsing | Supportato | Ripristino diretto header WAV PCM |
-
----
-
-## 4. Normalizzazione e Risoluzione dei Parametri Audio
-
-Ogni traccia audio decodificata deve soddisfare i seguenti parametri di output:
-
-- **Sample Rate:** `16000 Hz` (Resampling effettuato in-flight se la traccia originale è a 44100 Hz o 48000 Hz).
-- **Canali:** `1 (Mono)` (Downmixing effettuato calcolando la media dei canali Stereo L+R: $(L + R) / 2$).
-- **Encoding:** `AudioFormat.ENCODING_PCM_16BIT` (2 byte per campione, Little-Endian).
+| Formato / Contenitore | Estensione tipica | MediaCodec | Note |
+| :--- | :--- | :--- | :--- |
+| **Opus (Ogg)** | `.opus`, `.ogg` | Nativo da Android 10 | Vocali **WhatsApp** |
+| **AAC / M4A** | `.m4a`, `.aac` | Hardware | Vocali **Telegram** |
+| **MP3** | `.mp3` | Hardware | Audio generico |
+| **FLAC** | `.flac` | Nativo | Audio ad alta fedeltà |
+| **AMR-NB / AMR-WB** | `.amr`, `.3gp` | Nativo | Registrazioni telefoniche, vocali vecchi |
+| **WAV (PCM)** | `.wav` | Nativo | |
 
 ---
 
-## 5. Gestione delle Eccezioni e Sicurezza
+## 3. Parametri di uscita
 
-1. **Rilevamento Fallimento Silente:** `FFmpegAudioDecoder` verifica il codice di ritorno del processo C++. Se il ReturnCode è `!isSuccess`, viene lanciata un'eccezione esplicita anziché restituire un buffer vuoto di 0 byte (Issue #16).
-2. **Cleanup delle Risorse:** Entrambi i decoder chiudono ed eliminano esplicitamente `MediaExtractor`, `MediaCodec` e i file temporanei decodificati al termine dell'operazione.
+- **Sample rate:** 16000 Hz. Ricampionamento lineare in streaming, con lo stesso risultato del ricampionamento sull'intero file.
+- **Canali:** 1. Downmix come media dei canali per ogni frame.
+- **Encoding:** PCM 16 bit.
+
+---
+
+## 4. Errori e risorse
+
+1. **Annullamento:** `ensureActive` a ogni giro del ciclo di MediaCodec. Un annullamento non viene trattato come errore.
+2. **Cleanup:** `MediaExtractor` e `MediaCodec` vengono sempre rilasciati, anche quando qualcosa fallisce (#151).
+3. **Errore a metà file:** se un decoder di riserva è configurato, interviene solo quando il primario fallisce prima di aver mandato audio. Altrimenti ripeterebbe audio già trascritto.

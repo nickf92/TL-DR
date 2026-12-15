@@ -4,12 +4,14 @@ import kotlinx.coroutines.CancellationException
 import java.io.File
 
 /**
- * Deep AudioEngine module that consolidates audio decoding, hardware MediaCodec
- * extraction, FFmpeg fallback, mono downmixing, 16kHz resampling, and temp file cleanup.
+ * Decodes shared audio to 16 kHz mono PCM with the system's MediaCodec, which reads every
+ * format voice notes come in (Opus/OGG, AAC/M4A, MP3, AMR, WAV, FLAC). FFmpegKit was removed
+ * (#141): its official builds are retired and the fork was a supply-chain and 16 KB risk.
+ * [fallbackDecoder] remains as a seam for another decoder.
  */
 open class AudioEngine(
     private val primaryDecoder: AudioDecoder = MediaCodecAudioDecoder(),
-    private val fallbackDecoder: AudioDecoder = FFmpegAudioDecoder()
+    private val fallbackDecoder: AudioDecoder? = null
 ) {
 
     /**
@@ -27,6 +29,17 @@ open class AudioEngine(
         val tracked: suspend (ShortArray) -> Unit = { block ->
             sent = true
             sink(block)
+        }
+        if (fallbackDecoder == null) {
+            // MediaExtractor recognises the container by its content, whatever the file name.
+            try {
+                primaryDecoder.decode(file, onTotalSamples, tracked)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw Exception("Formato audio non supportato: ${e.message}", e)
+            }
+            return
         }
         try {
             if (primaryDecoder.canDecode(file)) {

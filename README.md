@@ -28,7 +28,7 @@ I messaggi vocali nelle app di messaggistica sono comodi da inviare, ma spesso s
 - 🧠 **Modelli STT scaricabili:** Whisper Base (consigliato), Whisper Small e Parakeet TDT v3 (25 lingue europee), scaricati da Hugging Face. L'app indica quali sono compatibili con la RAM libera e, fra quelli scaricati, sceglie in automatico il più adatto. Il modello resta in memoria per 2 minuti, così i vocali condivisi di seguito partono subito.
 - 🌍 **Lingua configurabile:** lingua di trascrizione fissa (italiano di default) o rilevamento automatico.
 - 🔇 **Voice Activity Detection:** Silero VAD (incluso nell'APK) elimina i silenzi prima del riconoscimento: niente parole tagliate a metà e niente frasi inventate da Whisper sul silenzio.
-- 🎵 **Pipeline Audio Adattiva:** Decodifica hardware ad alte prestazioni con `Android MediaCodec` (Opus, AAC, MP3) per minimizzare le dimensioni dell'APK e l'uso di batteria, con fallback automatico a `FFmpegKit audio-only` per contenitori audio insoliti.
+- 🎵 **Pipeline Audio Adattiva:** Decodifica hardware ad alte prestazioni con `Android MediaCodec` (Opus, AAC, MP3) per minimizzare le dimensioni dell'APK e l'uso di batteria, che legge tutti i formati dei vocali (Opus/OGG, AAC/M4A, MP3, AMR, WAV, FLAC) senza librerie esterne.
 - 🔐 **Persistenza & Cronologia Opt-in Cifrata:** Di default le trascrizioni risiedono solo nella memoria volatile (RAM). È possibile abilitare la cronologia locale cifrata con **Room**, **SQLCipher** e chiavi hardware via **Android KeyStore (AES-256)**.
 - 🎨 **Material You & AMOLED Dark Mode:** Interfaccia moderna con colori dinamici sincronizzati con lo sfondo del sistema e modalità scura a contrasto elevato per schermi OLED.
 - 🧹 **Pulizia del testo (opzionale):** un cleaner a regole toglie le esitazioni (es. "ehm") e sistema spazi e maiuscole. Whisper e Parakeet producono già testo punteggiato.
@@ -50,7 +50,7 @@ L'elenco completo è nelle [issue aperte](https://github.com/nickf92/TL-DR/issue
 - **Linguaggio App:** Kotlin (Native Android)
 - **UI Framework:** Jetpack Compose (MVVM Architecture)
 - **Motore STT:** `sherpa-onnx` (ONNX Runtime), incluso come AAR precompilato: il progetto non ha codice nativo proprio
-- **Decodifica Audio:** `MediaCodec` nativo + `FFmpegKit` (audio-only fallback)
+- **Decodifica Audio:** `MediaCodec` nativo (FFmpegKit rimosso, #141)
 - **Database Cifrato:** Room DB + SQLCipher + Android KeyStore
 
 ---
@@ -82,7 +82,7 @@ Al primo avvio, l'app ti suggerirà il modello migliore per la RAM del tuo dispo
 - JDK 17+
 - Android SDK con compile SDK 36 (min SDK 26)
 
-Non servono NDK né CMake: le librerie native (sherpa-onnx, FFmpegKit, SQLCipher) arrivano già compilate dalle dipendenze.
+Non servono NDK né CMake: le librerie native (sherpa-onnx, SQLCipher) arrivano già compilate dalle dipendenze.
 
 ### Compilazione via CLI
 
