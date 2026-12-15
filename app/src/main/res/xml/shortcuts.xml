@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Direct Share: the dynamic shortcut published by ShareShortcuts puts TL;DL
+     in the top row of the system share sheet for audio files. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="it.tldl.app.TransparentShareActivity">
+        <data android:mimeType="audio/*" />
+        <category android:name="it.tldl.app.category.TRANSCRIBE_AUDIO" />
+    </share-target>
+</shortcuts>
