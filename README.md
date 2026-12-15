@@ -14,20 +14,34 @@ I messaggi vocali nelle app di messaggistica sono comodi da inviare, ma spesso s
 
 1. **Privacy by Design:** Elaborazione audio e riconoscimento vocale completati interamente *on-device*. Zero tracciamento, zero analytics, zero trasmissione di dati esterni.
 2. **Open Source:** Codice totalmente trasparente rilasciato sotto licenza **GNU GPLv3**, a garanzia della sicurezza e della tutela della community.
-3. **Modularità AI & Prestazioni Scalabili:** Supporto per architetture Speech-To-Text (STT) come Whisper, SenseVoice e Moonshine tramite il motore `sherpa-onnx`. L'app seleziona e raccomanda il modello più adatto in base alle risorse RAM hardware del dispositivo.
+3. **Modularità AI & Prestazioni Scalabili:** Modelli Speech-To-Text (STT) Whisper e Parakeet eseguiti con il motore `sherpa-onnx`. L'app segnala quali modelli sono compatibili con la RAM del dispositivo.
 
 ---
 
-## ✨ Funzionalità Principali
+## ✨ Funzionalità
+
+### Disponibili
 
 - 🔒 **100% Offline & Riservato:** Nessun utilizzo di API esterne per la trascrizione. Funziona perfettamente anche senza connessione internet.
 - 📲 **Integrazione "Share Intent" Intuitiva:** Condividi qualsiasi messaggio vocale da WhatsApp o Telegram verso TL;DL: si aprirà una schermata in sovraimpressione (*Bottom Sheet*) rapida e trasparente, senza dover cambiare contesto.
 - ⚙️ **Foreground Service per File Lunghi:** Per gli audio più lunghi, l'elaborazione continua in background tramite notifica di sistema con percentuale di completamento in tempo reale.
-- 🧠 **Onboarding & Gestione Modelli "Smart Default":** Calcolo automatico della RAM libera all'avvio e raccomandazione del modello STT ideale per bilanciare velocità e accuratezza. Sincronizzazione dinamica del catalogo dei modelli da Hugging Face con fallback offline pre-incluso.
+- 🧠 **Modelli STT scaricabili:** Whisper Base (consigliato), Whisper Small e Parakeet TDT v3 (25 lingue europee), scaricati da Hugging Face. L'app indica quali sono compatibili con la RAM libera e, fra quelli scaricati, sceglie in automatico il più adatto. Il modello resta in memoria per 2 minuti, così i vocali condivisi di seguito partono subito.
+- 🌍 **Lingua configurabile:** lingua di trascrizione fissa (italiano di default) o rilevamento automatico.
+- 🔇 **Voice Activity Detection:** Silero VAD (incluso nell'APK) elimina i silenzi prima del riconoscimento: niente parole tagliate a metà e niente frasi inventate da Whisper sul silenzio.
 - 🎵 **Pipeline Audio Adattiva:** Decodifica hardware ad alte prestazioni con `Android MediaCodec` (Opus, AAC, MP3) per minimizzare le dimensioni dell'APK e l'uso di batteria, con fallback automatico a `FFmpegKit audio-only` per contenitori audio insoliti.
 - 🔐 **Persistenza & Cronologia Opt-in Cifrata:** Di default le trascrizioni risiedono solo nella memoria volatile (RAM). È possibile abilitare la cronologia locale cifrata con **Room**, **SQLCipher** e chiavi hardware via **Android KeyStore (AES-256)**.
 - 🎨 **Material You & AMOLED Dark Mode:** Interfaccia moderna con colori dinamici sincronizzati con lo sfondo del sistema e modalità scura a contrasto elevato per schermi OLED.
-- 🛠️ **Strumenti Avanzati (Sperimentali):** Integrazione opzionale con Voice Activity Detection (Silero VAD) per eliminare i periodi di silenzio e post-processing per il ripristino di punteggiatura e maiuscole.
+- 🧹 **Pulizia del testo (opzionale):** un cleaner a regole toglie le esitazioni (es. "ehm") e sistema spazi e maiuscole. Whisper e Parakeet producono già testo punteggiato.
+
+### Pianificate
+- 📦 Catalogo dei modelli da `bundled_manifest.json` e aggiornamento remoto ([#10](https://github.com/nickf92/TL-DR/issues/10), [#130](https://github.com/nickf92/TL-DR/issues/130)).
+- 🔁 Download dei modelli con retry e ripresa ([#136](https://github.com/nickf92/TL-DR/issues/136)).
+- 📚 Condivisione di più vocali insieme ([#146](https://github.com/nickf92/TL-DR/issues/146)).
+- ⏱️ Durata dell'audio nella cronologia ([#147](https://github.com/nickf92/TL-DR/issues/147)).
+- 🌐 Traduzione dell'interfaccia ([#143](https://github.com/nickf92/TL-DR/issues/143)).
+- ☕ Donazioni volontarie ([#13](https://github.com/nickf92/TL-DR/issues/13)).
+
+L'elenco completo è nelle [issue aperte](https://github.com/nickf92/TL-DR/issues).
 
 ---
 
@@ -35,8 +49,7 @@ I messaggi vocali nelle app di messaggistica sono comodi da inviare, ma spesso s
 
 - **Linguaggio App:** Kotlin (Native Android)
 - **UI Framework:** Jetpack Compose (MVVM Architecture)
-- **C/C++ Integration:** Android NDK tramite JNI
-- **Motore STT:** `sherpa-onnx` (ONNX Runtime)
+- **Motore STT:** `sherpa-onnx` (ONNX Runtime), incluso come AAR precompilato: il progetto non ha codice nativo proprio
 - **Decodifica Audio:** `MediaCodec` nativo + `FFmpegKit` (audio-only fallback)
 - **Database Cifrato:** Room DB + SQLCipher + Android KeyStore
 
@@ -58,7 +71,7 @@ I messaggi vocali nelle app di messaggistica sono comodi da inviare, ma spesso s
 Al primo avvio, l'app ti suggerirà il modello migliore per la RAM del tuo dispositivo. Puoi modificare il modello in uso o scaricarne altri in qualsiasi momento:
 1. Apri l'app **TL;DL** dal drawer delle applicazioni.
 2. Vai su **Impostazioni** > **Gestione Modelli AI**.
-3. Consulta il catalogo e seleziona il modello STT preferito (es. Whisper, SenseVoice).
+3. Consulta il catalogo e seleziona il modello STT preferito (Whisper o Parakeet).
 
 ---
 
@@ -67,16 +80,17 @@ Al primo avvio, l'app ti suggerirà il modello migliore per la RAM del tuo dispo
 ### Requisiti
 - Android Studio Ladybug (o versione più recente)
 - JDK 17+
-- Android SDK (API Level 26+)
-- Android NDK (con Cmake per l'integrazione C++)
+- Android SDK con compile SDK 36 (min SDK 26)
+
+Non servono NDK né CMake: le librerie native (sherpa-onnx, FFmpegKit, SQLCipher) arrivano già compilate dalle dipendenze.
 
 ### Compilazione via CLI
 
 Per clonare il repository e compilare l'APK di debug:
 
 ```bash
-git clone https://github.com/tuo-username/TL-DL.git
-cd TL-DL
+git clone https://github.com/nickf92/TL-DR.git
+cd TL-DR
 ./gradlew assembleDebug
 ```
 
@@ -102,7 +116,7 @@ Tutti gli APK di debug, anche quelli compilati in locale, sono firmati con `app/
 - [Specifica Pipeline Audio & Decodifica](docs/specs/audio_pipeline_specs.md)
 - [Specifica Motore STT Sherpa-ONNX & RAM](docs/specs/sherpa_onnx_implementation_specs.md)
 - [Specifica VAD & Post-Processing Formattazione](docs/specs/vad_postprocessing_specs.md)
-- [Backlog GitHub Issues](docs/github_issues.md)
+- [Issue aperte su GitHub](https://github.com/nickf92/TL-DR/issues)
 
 ---
 
