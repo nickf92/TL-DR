@@ -3,16 +3,64 @@ package it.tldl.app.core.database
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicLong
 
+/** The encrypted history store, or why it cannot be used now. */
+sealed interface DaoState {
+    class Open(val dao: TranscriptionDao) : DaoState
+    class Unavailable(val cause: Throwable) : DaoState
+    data object KeyLost : DaoState
+}
+
+/** Whether the saved history can be read: unavailable is not the same as empty. */
+enum class HistoryAvailability { AVAILABLE, UNAVAILABLE, KEY_LOST }
+
 class HistoryRepository(
     private val context: android.content.Context? = null,
-    daoProvider: () -> TranscriptionDao? = { null },
-    isOptInEnabled: Boolean = false
+    private val daoProvider: () -> DaoState = { DaoState.Unavailable(IllegalStateException("Nessun database")) },
+    isOptInEnabled: Boolean = false,
+    /** Deletes the encrypted history, its passphrase and its key. */
+    private val resetStore: () -> Unit = {},
 ) {
     // Opened only on first use: every access goes through persistentDao(), so without opt-in
-    // neither SQLCipher nor the KeyStore are touched.
-    private val dao: TranscriptionDao? by lazy(daoProvider)
+    // neither SQLCipher nor the KeyStore are touched. Only a successful open is kept.
+    @Volatile
+    private var openDao: TranscriptionDao? = null
 
-    private fun persistentDao(): TranscriptionDao? = if (isOptInEnabled) dao else null
+    private val availabilityFlow = kotlinx.coroutines.flow.MutableStateFlow(HistoryAvailability.AVAILABLE)
+    val availability: kotlinx.coroutines.flow.StateFlow<HistoryAvailability> = availabilityFlow.asStateFlow()
+
+    private fun persistentDao(): TranscriptionDao? {
+        if (!isOptInEnabled) return null
+        openDao?.let { return it }
+        return synchronized(this) {
+            openDao ?: when (val state = daoProvider()) {
+                is DaoState.Open -> {
+                    availabilityFlow.value = HistoryAvailability.AVAILABLE
+                    state.dao.also { openDao = it }
+                }
+                is DaoState.Unavailable -> {
+                    android.util.Log.w("HistoryRepository", "Encrypted history unavailable", state.cause)
+                    availabilityFlow.value = HistoryAvailability.UNAVAILABLE
+                    null
+                }
+                DaoState.KeyLost -> {
+                    availabilityFlow.value = HistoryAvailability.KEY_LOST
+                    null
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes the saved history for good, with its key: the way out when the key is lost.
+     * The next save creates a new encrypted database.
+     */
+    fun resetPersistentHistory() {
+        synchronized(this) {
+            openDao = null
+            resetStore()
+            availabilityFlow.value = HistoryAvailability.AVAILABLE
+        }
+    }
 
     // RAM Session Store (Default behavior)
     private val sessionMemoryStore = java.util.Collections.synchronizedList(mutableListOf<TranscriptionEntity>())
@@ -99,14 +147,18 @@ class HistoryRepository(
                 val prefs = appContext.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
                 val isOptIn = prefs.getBoolean("enable_history_opt_in", false)
                 val daoProvider = {
-                    try {
-                        DatabaseProvider.getDatabase(appContext).transcriptionDao()
-                    } catch (t: Throwable) {
-                        android.util.Log.e("HistoryRepository", "Failed to open encrypted database", t)
-                        null
+                    when (val state = DatabaseProvider.open(appContext)) {
+                        is DatabaseState.Open -> DaoState.Open(state.database.transcriptionDao())
+                        is DatabaseState.Unavailable -> DaoState.Unavailable(state.cause)
+                        DatabaseState.KeyLost -> DaoState.KeyLost
                     }
                 }
-                val instance = HistoryRepository(context = appContext, daoProvider = daoProvider, isOptInEnabled = isOptIn)
+                val instance = HistoryRepository(
+                    context = appContext,
+                    daoProvider = daoProvider,
+                    isOptInEnabled = isOptIn,
+                    resetStore = { DatabaseProvider.reset(appContext) },
+                )
                 INSTANCE = instance
                 instance
             }
