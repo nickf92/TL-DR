@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The encrypted history never leaves the phone. Its passphrase is protected by a KeyStore
+    key that is never backed up or transferred, so a copied database could not be read and
+    would only block a fresh history. Excluded: the database and the encrypted passphrase.
+    allowBackup="false" already turns cloud backup off; these rules also cover the
+    device-to-device transfer of Android 12 and later, which ignores allowBackup.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="tldl_keystore_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="tldl_keystore_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

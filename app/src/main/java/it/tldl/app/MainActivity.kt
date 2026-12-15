@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import it.tldl.app.core.database.HistoryAvailability
 import it.tldl.app.core.database.TranscriptionEntity
 import it.tldl.app.core.stt.ModelInfo
 import it.tldl.app.core.stt.TRANSCRIPTION_LANGUAGES
@@ -657,6 +658,8 @@ fun HistoryScreen(
     val historyItems by viewModel.historyItems.collectAsState()
     val isHistoryOptIn by viewModel.isHistoryOptInEnabled.collectAsState()
     val hasActiveSTTModel by viewModel.hasActiveSTTModel.collectAsState()
+    val historyAvailability by viewModel.historyAvailability.collectAsState()
+    var showResetHistoryDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedDetailItem by remember { mutableStateOf<TranscriptionEntity?>(null) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
@@ -673,6 +676,29 @@ fun HistoryScreen(
     LaunchedEffect(Unit) {
         viewModel.loadHistory()
         viewModel.refreshModels()
+    }
+
+    if (showResetHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetHistoryDialog = false },
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Ricominciare da zero?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("La cronologia salvata non si può più decifrare e verrà eliminata per sempre, insieme alla sua chiave. Le nuove trascrizioni verranno salvate in una cronologia cifrata nuova.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.resetUnreadableHistory()
+                        showResetHistoryDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Elimina e ricomincia") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetHistoryDialog = false }) { Text("Annulla") }
+            }
+        )
     }
 
     if (showClearHistoryDialog) {
@@ -979,6 +1005,42 @@ fun HistoryScreen(
                         "Per persistere le trascrizioni in modo permanente e sicuro sul tuo dispositivo (cifrato con SQLCipher), abilita l'opzione nelle impostazioni.",
                         style = MaterialTheme.typography.bodyMedium
                     )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+
+        // The saved history exists but cannot be read: not the same as an empty history.
+        if (isHistoryOptIn && historyAvailability != HistoryAvailability.AVAILABLE) {
+            val keyLost = historyAvailability == HistoryAvailability.KEY_LOST
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (keyLost) "Cronologia salvata non leggibile" else "Cronologia non disponibile",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (keyLost) "La chiave che protegge la cronologia non c'è più, per esempio dopo un ripristino o un trasferimento su un altro telefono. Le trascrizioni salvate non si possono decifrare. Finché non decidi, non viene cancellato nulla."
+                        else "Il sistema di chiavi del telefono non risponde in questo momento. Le trascrizioni salvate sono al sicuro: riprova tra poco. Quelle nuove restano solo in memoria finché la cronologia non torna disponibile.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (keyLost) {
+                        Button(onClick = { showResetHistoryDialog = true }) { Text("Ricomincia da zero") }
+                    } else {
+                        Button(onClick = { viewModel.loadHistory() }) { Text("Riprova") }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

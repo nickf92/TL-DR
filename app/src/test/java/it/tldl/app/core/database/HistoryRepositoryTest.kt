@@ -71,7 +71,7 @@ class HistoryRepositoryTest {
     @Test
     fun `database is never opened while persistent history is disabled`() = runTest {
         var opened = 0
-        val repo = HistoryRepository(daoProvider = { opened++; null }, isOptInEnabled = false)
+        val repo = HistoryRepository(daoProvider = { opened++; DaoState.KeyLost }, isOptInEnabled = false)
 
         repo.saveTranscription("audio.m4a", "Testo")
         repo.getRecentTranscriptions()
@@ -85,11 +85,65 @@ class HistoryRepositoryTest {
     @Test
     fun `database is opened once when persistent history is enabled`() = runTest {
         var opened = 0
-        val repo = HistoryRepository(daoProvider = { opened++; null }, isOptInEnabled = true)
+        val dao = io.mockk.mockk<TranscriptionDao>(relaxed = true)
+        val repo = HistoryRepository(daoProvider = { opened++; DaoState.Open(dao) }, isOptInEnabled = true)
 
         repo.saveTranscription("audio.m4a", "Testo")
         repo.getRecentTranscriptions()
 
         assertEquals(1, opened)
+        assertEquals(HistoryAvailability.AVAILABLE, repo.availability.value)
+    }
+
+    @Test
+    fun `an unavailable database is tried again on the next access`() = runTest {
+        var opened = 0
+        val dao = io.mockk.mockk<TranscriptionDao>(relaxed = true)
+        val repo = HistoryRepository(
+            daoProvider = {
+                opened++
+                if (opened == 1) DaoState.Unavailable(IllegalStateException("KeyStore occupato")) else DaoState.Open(dao)
+            },
+            isOptInEnabled = true
+        )
+
+        repo.getRecentTranscriptions()
+        assertEquals(HistoryAvailability.UNAVAILABLE, repo.availability.value)
+
+        repo.saveTranscription("audio.m4a", "Testo")
+
+        assertEquals(2, opened)
+        assertEquals(HistoryAvailability.AVAILABLE, repo.availability.value)
+        io.mockk.coVerify(exactly = 1) { dao.insert(any()) }
+    }
+
+    @Test
+    fun `a lost key is reported apart from an empty history`() = runTest {
+        val repo = HistoryRepository(daoProvider = { DaoState.KeyLost }, isOptInEnabled = true)
+
+        val items = repo.getRecentTranscriptions()
+
+        assertTrue(items.isEmpty())
+        assertEquals(HistoryAvailability.KEY_LOST, repo.availability.value)
+    }
+
+    @Test
+    fun `reset deletes the store and the next access opens a new one`() = runTest {
+        var reset = 0
+        var lost = true
+        val dao = io.mockk.mockk<TranscriptionDao>(relaxed = true)
+        val repo = HistoryRepository(
+            daoProvider = { if (lost) DaoState.KeyLost else DaoState.Open(dao) },
+            isOptInEnabled = true,
+            resetStore = { reset++; lost = false }
+        )
+        repo.getRecentTranscriptions()
+
+        repo.resetPersistentHistory()
+        repo.saveTranscription("audio.m4a", "Testo")
+
+        assertEquals(1, reset)
+        assertEquals(HistoryAvailability.AVAILABLE, repo.availability.value)
+        io.mockk.coVerify(exactly = 1) { dao.insert(any()) }
     }
 }
