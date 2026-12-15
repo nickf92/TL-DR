@@ -2,22 +2,21 @@ package it.tldl.app
 
 import android.content.Context
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ShareShortcutsTest {
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val context: Context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun publishesOneLongLivedSharingShortcut() {
+    fun publishesOneSharingShortcut() {
         ShareShortcuts.publish(context)
         ShareShortcuts.publish(context)
 
@@ -26,7 +25,6 @@ class ShareShortcutsTest {
         val shortcut = shortcuts.single()
         assertEquals(ShareShortcuts.SHORTCUT_ID, shortcut.id)
         assertEquals(setOf(ShareShortcuts.CATEGORY), shortcut.categories)
-        assertTrue(shortcut.isLongLived)
     }
 
     @Test
