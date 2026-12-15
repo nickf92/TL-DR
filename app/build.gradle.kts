@@ -20,14 +20,16 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-
-        ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
-        }
     }
 
     buildTypes {
+        debug {
+            // x86_64 runs the app on the emulator.
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
         release {
+            // 64-bit ARM phones only: the native libraries (sherpa-onnx, FFmpeg) ship once instead of three times.
+            ndk { abiFilters += listOf("arm64-v8a") }
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
