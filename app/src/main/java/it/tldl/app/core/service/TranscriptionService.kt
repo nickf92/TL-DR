@@ -9,7 +9,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import it.tldl.app.core.audio.AudioProcessor
 import it.tldl.app.core.stt.LocalTextCleaner
 import it.tldl.app.core.stt.ModelManager
@@ -140,7 +139,13 @@ class TranscriptionService : Service() {
     }
 
     private fun enterForeground(notification: Notification) {
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, transcriptionServiceType())
+        // Not ServiceCompat: androidx.core 1.13 drops the types it does not know, such as
+        // mediaProcessing, and Android 14+ refuses a foreground service with no type.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, transcriptionServiceType())
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     /** Android 15+ stops a media processing service after 6 hours: end the job cleanly first. */
