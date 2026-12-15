@@ -15,6 +15,8 @@ import it.tldl.app.core.stt.SherpaOnnxEngine
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 import it.tldl.app.core.stt.TranscriptionPipeline
@@ -29,12 +31,19 @@ class TranscriptionService : Service() {
     private val textCleaner = LocalTextCleaner()
     private var currentTranscriptionJob: Job? = null
 
+    /** Guards the engine: one transcription at a time, never released while one runs. */
+    private val engineMutex = Mutex()
+    private var engineReleaseJob: Job? = null
+
     companion object {
         const val CHANNEL_ID = "tldl_transcription_channel"
         const val NOTIFICATION_ID = 1001
         const val ACTION_START = "ACTION_START"
         const val ACTION_CANCEL = "ACTION_CANCEL"
         const val EXTRA_AUDIO_PATH = "EXTRA_AUDIO_PATH"
+
+        /** How long the model stays in memory after a transcription, for the next audio. */
+        private const val ENGINE_IDLE_RELEASE_MS = 2 * 60 * 1000L
 
         private val _state = MutableStateFlow<TranscriptionState>(TranscriptionState.Idle)
         val state = _state.asStateFlow()
@@ -50,6 +59,17 @@ class TranscriptionService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()
+        if (engineMutex.tryLock()) {
+            try { sttEngine.release() } finally { engineMutex.unlock() }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // The system needs memory: free the cached model unless a transcription is using it.
+        if (engineMutex.tryLock()) {
+            try { sttEngine.release() } finally { engineMutex.unlock() }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -92,6 +112,7 @@ class TranscriptionService : Service() {
 
     private fun startTranscription(audioFile: File) {
         _state.value = TranscriptionState.Decoding
+        engineReleaseJob?.cancel()
         currentTranscriptionJob = serviceScope.launch {
             try {
                 val historyRepo = try {
@@ -103,17 +124,20 @@ class TranscriptionService : Service() {
                     sttEngine = sttEngine,
                     modelManager = modelManager,
                     textCleaner = textCleaner,
-                    historyRepository = historyRepo
+                    historyRepository = historyRepo,
+                    releaseEngineAfterUse = false
                 )
 
-                pipeline.execute(audioFile) { state ->
-                    _state.value = state
-                    when (state) {
-                        is TranscriptionState.Decoding -> updateNotification(0, "Decodifica audio...")
-                        is TranscriptionState.Transcribing -> updateNotification(state.progress, if (state.progress <= 5) state.partialText else "Trascrizione: ${state.progress}%")
-                        is TranscriptionState.Success -> updateNotification(100, "Trascrizione completata! Tocca per aprire.", isFinished = true)
-                        is TranscriptionState.Error -> updateNotification(0, "Errore: ${state.message}", isFinished = true)
-                        else -> {}
+                engineMutex.withLock {
+                    pipeline.execute(audioFile) { state ->
+                        _state.value = state
+                        when (state) {
+                            is TranscriptionState.Decoding -> updateNotification(0, "Decodifica audio...")
+                            is TranscriptionState.Transcribing -> updateNotification(state.progress, if (state.progress <= 5) state.partialText else "Trascrizione: ${state.progress}%")
+                            is TranscriptionState.Success -> updateNotification(100, "Trascrizione completata! Tocca per aprire.", isFinished = true)
+                            is TranscriptionState.Error -> updateNotification(0, "Errore: ${state.message}", isFinished = true)
+                            else -> {}
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -121,7 +145,17 @@ class TranscriptionService : Service() {
                     _state.value = TranscriptionState.Error(e.message ?: "Errore sconosciuto")
                     updateNotification(0, "Errore: ${e.message}", isFinished = true)
                 }
+            } finally {
+                scheduleEngineRelease()
             }
+        }
+    }
+
+    private fun scheduleEngineRelease() {
+        engineReleaseJob?.cancel()
+        engineReleaseJob = serviceScope.launch {
+            delay(ENGINE_IDLE_RELEASE_MS)
+            engineMutex.withLock { sttEngine.release() }
         }
     }
 
