@@ -66,6 +66,11 @@
   * Interruttore nelle Impostazioni: "Salva cronologia locale".
   * Se abilitato, i dati vengono persistiti in `AppDatabase` (Room) cifrato con **SQLCipher** / **Encrypted DB** tramite chiavi gestite dall'**Android KeyStore (AES-256)** (Issue #8).
   * Zero invio di dati all'esterno; zero analytics.
+* **Chiave del database (#124):** la passphrase SQLCipher (32 byte casuali) è salvata in `tldl_keystore_prefs`, cifrata AES-GCM con una chiave dell'Android KeyStore (`DatabaseKeyManager`, `AndroidKeyStoreCipher`). Non viene mai usata una passphrase che non sia stata salvata, e l'apertura ha tre esiti espliciti:
+  * **disponibile**: il database si apre;
+  * **non disponibile**: il KeyStore ha un errore temporaneo. Non viene scritto nulla, la UI mostra "Cronologia non disponibile" con "Riprova", e le nuove trascrizioni restano in RAM;
+  * **chiave persa**: chiave invalidata o assente, passphrase corrotta, oppure database presente senza passphrase dopo un ripristino. Nulla viene cancellato finché l'utente non sceglie "Ricomincia da zero", che elimina database, passphrase e chiave. Se manca la chiave ma non esiste ancora un database, non c'è nulla da perdere e se ne crea uno nuovo.
+* **Backup:** `allowBackup="false"` esclude il backup cloud. `data_extraction_rules.xml` (Android 12+) e `backup_rules.xml` escludono comunque, sia dal cloud sia dal trasferimento tra dispositivi, il database e `tldl_keystore_prefs.xml`. La chiave del KeyStore non lascia mai il telefono, quindi una copia del database sarebbe illeggibile: la cronologia cifrata resta sul telefono che l'ha creata.
 
 ---
 

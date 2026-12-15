@@ -49,6 +49,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _isHistoryOptInEnabled = MutableStateFlow(false)
     val isHistoryOptInEnabled = _isHistoryOptInEnabled.asStateFlow()
 
+    /** Whether the saved history can be read now: unavailable is not the same as empty. */
+    private val _historyAvailability = MutableStateFlow(it.tldl.app.core.database.HistoryAvailability.AVAILABLE)
+    val historyAvailability = _historyAvailability.asStateFlow()
+
     private val _historyItems = MutableStateFlow<List<it.tldl.app.core.database.TranscriptionEntity>>(emptyList())
     val historyItems = _historyItems.asStateFlow()
 
@@ -78,6 +82,30 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _transcriptionLanguage.value = language
     }
 
+    /** Whether turning the history off must ask what to do with the saved transcriptions. */
+    fun hasSavedHistory(): Boolean = try {
+        it.tldl.app.core.database.HistoryRepository.getInstance(getApplication()).hasSavedHistory()
+    } catch (t: Throwable) {
+        false
+    }
+
+    /** Turns the history off, deleting the saved transcriptions or keeping them hidden. */
+    fun disableHistory(deleteSaved: Boolean) {
+        prefs.edit().putBoolean("enable_history_opt_in", false).apply()
+        _isHistoryOptInEnabled.value = false
+        viewModelScope.launch {
+            try {
+                val repo = it.tldl.app.core.database.HistoryRepository.getInstance(getApplication())
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    repo.disablePersistentHistory(deleteSaved)
+                }
+            } catch (t: Throwable) {
+                Log.e("SettingsViewModel", "Failed to disable history", t)
+            }
+            loadHistory()
+        }
+    }
+
     fun toggleHistoryOptIn(enabled: Boolean) {
         prefs.edit().putBoolean("enable_history_opt_in", enabled).apply()
         _isHistoryOptInEnabled.value = enabled
@@ -92,7 +120,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             try {
                 val repo = it.tldl.app.core.database.HistoryRepository.getInstance(getApplication())
                 repo.isOptInEnabled = _isHistoryOptInEnabled.value
-                repo.getHistoryFlow().collect { items ->
+                val flow = repo.getHistoryFlow()
+                _historyAvailability.value =
+                    if (_isHistoryOptInEnabled.value) repo.availability.value
+                    else it.tldl.app.core.database.HistoryAvailability.AVAILABLE
+                flow.collect { items ->
                     _historyItems.value = items
                 }
             } catch (t: Throwable) {
@@ -110,6 +142,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             } catch (t: Throwable) {
                 Log.e("SettingsViewModel", "Failed to delete history item", t)
             }
+        }
+    }
+
+    /**
+     * Deletes the saved history that can no longer be decrypted, with its key, and starts
+     * a new encrypted one. Only on the user's explicit request.
+     */
+    fun resetUnreadableHistory() {
+        viewModelScope.launch {
+            try {
+                val repo = it.tldl.app.core.database.HistoryRepository.getInstance(getApplication())
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.resetPersistentHistory() }
+            } catch (t: Throwable) {
+                Log.e("SettingsViewModel", "Failed to reset history", t)
+            }
+            loadHistory()
         }
     }
 
