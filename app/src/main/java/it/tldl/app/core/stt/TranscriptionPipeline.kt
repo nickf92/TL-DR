@@ -9,7 +9,7 @@ class TranscriptionPipeline(
     private val audioProcessor: AudioProcessor = AudioProcessor(),
     private val sttEngine: SpeechToTextEngine = SherpaOnnxEngine(),
     private val modelManager: ModelManager,
-    private val textCleaner: TextCleanerEngine = LocalTextCleaner(modelManager),
+    private val textCleaner: TextCleanerEngine = LocalTextCleaner(),
     private val historyRepository: HistoryRepository? = null
 ) {
 
@@ -31,14 +31,16 @@ class TranscriptionPipeline(
                 ?: throw IllegalStateException("Modello ${model.name} non scaricato. Scaricalo nelle impostazioni.")
 
             onProgress(TranscriptionState.Transcribing(10, "Caricamento ${model.name} in RAM..."))
-            sttEngine.initialize(modelPath)
+            val language = modelManager.getTranscriptionLanguage()
+            sttEngine.initialize(modelPath, language)
             onProgress(TranscriptionState.Transcribing(20, "Modello pronto in RAM. Avvio trascrizione..."))
 
             val rawResult = sttEngine.transcribeStream(pcmData) { progress, partial ->
                 onProgress(TranscriptionState.Transcribing(progress, partial))
             }
 
-            val finalResult = if (modelManager.isTextCleanerEnabled()) {
+            // The rule-based cleaner is tuned for Italian.
+            val finalResult = if (modelManager.isTextCleanerEnabled() && language == "it") {
                 onProgress(TranscriptionState.Transcribing(98, "Pulizia testo con Post-Processor..."))
                 textCleaner.cleanText(rawResult)
             } else {

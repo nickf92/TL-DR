@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import it.tldl.app.core.database.TranscriptionEntity
 import it.tldl.app.core.stt.ModelInfo
+import it.tldl.app.core.stt.TRANSCRIPTION_LANGUAGES
 import it.tldl.app.ui.ModelItemState
 import it.tldl.app.ui.SettingsViewModel
 import java.text.SimpleDateFormat
@@ -166,6 +167,7 @@ fun SettingsScreen(
     val availableRam by viewModel.availableRam.collectAsState()
     val isCleanerEnabled by viewModel.isTextCleanerEnabled.collectAsState()
     val isHistoryOptIn by viewModel.isHistoryOptInEnabled.collectAsState()
+    val transcriptionLanguage by viewModel.transcriptionLanguage.collectAsState()
     val context = LocalContext.current
 
     val onDownload = remember(viewModel) { { info: ModelInfo -> viewModel.downloadModel(info) } }
@@ -323,6 +325,53 @@ fun SettingsScreen(
                 }
             }
 
+            // TRANSCRIPTION LANGUAGE
+            item(key = "transcription_language") {
+                var isLanguageMenuOpen by remember { mutableStateOf(false) }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Lingua di Trascrizione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "La pulizia del testo si applica solo all'italiano.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box {
+                            OutlinedButton(onClick = { isLanguageMenuOpen = true }) {
+                                Text(
+                                    TRANSCRIPTION_LANGUAGES.firstOrNull { it.first == transcriptionLanguage }?.second
+                                        ?: transcriptionLanguage
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = isLanguageMenuOpen,
+                                onDismissRequest = { isLanguageMenuOpen = false }
+                            ) {
+                                TRANSCRIPTION_LANGUAGES.forEach { (code, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            viewModel.setTranscriptionLanguage(code)
+                                            isLanguageMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // HISTORY OPT-IN SWITCH
             item(key = "history_opt_in_switch") {
                 Card(
@@ -384,7 +433,7 @@ fun SettingsScreen(
             // SECTION 2: PULIZIA TESTO & PUNTEGGIATURA
             item(key = "header_cleaner") {
                 Text(
-                    text = "2. Modelli di Pulizia Testo & Punteggiatura",
+                    text = "2. Pulizia Testo",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 16.dp)
