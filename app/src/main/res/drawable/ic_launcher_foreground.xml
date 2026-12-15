@@ -1,34 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Icona TL;DL: il punto e virgola e' formato dal cursore di testo (sopra) e dal play (sotto).
+  Canvas adaptive 108dp; tutto il glifo sta dentro la safe zone (cerchio di 66dp).
+  Usato anche come <monochrome> (Android 13+ themed icon): il sistema usa solo l'alfa.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- TL Text -->
+    <!-- T -->
     <path
-        android:fillColor="#E2E2E2"
-        android:pathData="M35,50 h10 v4 h-6 v10 h-4 z" /> <!-- T -->
+        android:fillColor="#ECEFEA"
+        android:pathData="M21.5,45 h12 v4.2 h-3.9 v13.8 h-4.2 v-13.8 h-3.9 z" />
+    <!-- L -->
     <path
-        android:fillColor="#E2E2E2"
-        android:pathData="M47,50 h4 v10 h6 v4 h-10 z" /> <!-- L -->
-
-    <!-- Cursore (Verde) -->
-    <path
-        android:fillColor="#2ECC71"
-        android:pathData="M53,42 h2 v8 h-2 z" />
-
-    <!-- Play Simbolo (Verde) -->
+        android:fillColor="#ECEFEA"
+        android:pathData="M35,45 h4.2 v13.8 h5.3 v4.2 h-9.5 z" />
+    <!-- ";" parte alta: cursore di testo (I-beam) -->
     <path
         android:fillColor="#2ECC71"
-        android:pathData="M51,54.6 l7,4.6 l-7,4.6 z" />
-
-    <!-- DL Text -->
+        android:pathData="M50.75,40.5 h7.5 v2.3 h-2.6 v7.9 h2.6 v2.3 h-7.5 v-2.3 h2.6 v-7.9 h-2.6 z" />
+    <!-- ";" parte bassa: play, baricentro sull'asse del cursore -->
     <path
-        android:fillColor="#E2E2E2"
-        android:pathData="M60,50 h6 c4,0 4,14 0,14 h-6 z M64,54 v6 c1,0 1,-6 0,-6 z" /> <!-- D -->
+        android:fillColor="#2ECC71"
+        android:pathData="M50.9,55.5 L61.4,61.5 L50.9,67.5 z" />
+    <!-- D (con occhiello) -->
     <path
-        android:fillColor="#E2E2E2"
-        android:pathData="M70,50 h4 v10 h6 v4 h-10 z" /> <!-- L -->
-
+        android:fillColor="#ECEFEA"
+        android:fillType="evenOdd"
+        android:pathData="M64.5,45 h4.2 a6.8,9 0 0 1 0,18 h-4.2 z M68.7,49.2 a2.6,4.8 0 0 1 0,9.6 z" />
+    <!-- L -->
+    <path
+        android:fillColor="#ECEFEA"
+        android:pathData="M77,45 h4.2 v13.8 h5.3 v4.2 h-9.5 z" />
 </vector>
