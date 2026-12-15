@@ -95,7 +95,8 @@ class SherpaOnnxEngine : SpeechToTextEngine {
                 val text = engine.getResult(stream).text
                 if (text.isNotEmpty()) {
                     fullResult = text
-                    onProgress(((i + 1) * 100 / totalChunks), fullResult)
+                    // Same 20-95% range as the offline path: the pipeline already reported 20%.
+                    onProgress(20 + ((i + 1) * 75 / totalChunks), fullResult)
                 }
             }
             fullResult
@@ -118,9 +119,7 @@ class SherpaOnnxEngine : SpeechToTextEngine {
         if (totalSamples <= windowSize) {
             val stream = engine.createStream()
             return try {
-                onProgress(10, "Avvio Whisper...")
                 stream.acceptWaveform(floatSamples, 16000)
-                onProgress(50, "Elaborazione Whisper...")
                 engine.decode(stream)
                 val result = engine.getResult(stream).text
                 onProgress(95, result)
