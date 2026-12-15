@@ -101,4 +101,33 @@ class AudioProcessorTest {
         assertTrue(!fallbackCalled)
         tempFile.delete()
     }
+
+    @Test
+    fun noFallbackOnceThePrimaryHasSentAudio() = runTest {
+        var fallbackCalled = false
+        val primary = object : AudioDecoder {
+            override fun canDecode(file: File) = true
+            override suspend fun decodeToPcm(file: File): ShortArray = error("unused")
+            override suspend fun decode(file: File, onTotalSamples: (Long) -> Unit, sink: suspend (ShortArray) -> Unit) {
+                sink(shortArrayOf(1, 2))
+                throw IllegalStateException("broken in the middle")
+            }
+        }
+        val fallback = object : AudioDecoder {
+            override fun canDecode(file: File) = true
+            override suspend fun decodeToPcm(file: File): ShortArray {
+                fallbackCalled = true
+                return shortArrayOf(9)
+            }
+        }
+        val tempFile = File.createTempFile("test_voice_mid", ".opus")
+        val blocks = mutableListOf<ShortArray>()
+
+        val error = runCatching { AudioEngine(primary, fallback).decode(tempFile, {}) { blocks += it } }.exceptionOrNull()
+
+        assertEquals("broken in the middle", error?.message)
+        assertEquals(1, blocks.size)
+        assertTrue(!fallbackCalled)
+        tempFile.delete()
+    }
 }

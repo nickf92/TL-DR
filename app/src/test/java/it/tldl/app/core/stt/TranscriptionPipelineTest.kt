@@ -3,6 +3,7 @@ package it.tldl.app.core.stt
 import it.tldl.app.core.audio.AudioProcessor
 import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -16,10 +17,11 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 class FakeAudioProcessor : AudioProcessor() {
-    var processAudioFileCalled = false
-    override suspend fun processAudioFile(file: File): ShortArray {
-        processAudioFileCalled = true
-        return ShortArray(16000) { 0 }
+    var decodeCalled = false
+    override suspend fun decode(file: File, onTotalSamples: (Long) -> Unit, sink: suspend (ShortArray) -> Unit) {
+        decodeCalled = true
+        onTotalSamples(16000)
+        sink(ShortArray(16000) { 0 })
     }
 }
 
@@ -35,11 +37,13 @@ class FakeSpeechToTextEngine(private val result: String = "Ciao mondo") : Speech
         initializedWithType = type
     }
 
-    override fun transcribeStream(
-        samples: ShortArray,
-        onProgress: (progressPercent: Int, partialText: String) -> Unit
+    override suspend fun transcribe(
+        audio: ReceiveChannel<ShortArray>,
+        onProgress: (samplesRead: Long, partialText: String) -> Unit
     ): String {
-        onProgress(50, result)
+        var read = 0L
+        for (block in audio) read += block.size
+        onProgress(read, result)
         return result
     }
 
@@ -248,14 +252,15 @@ class TranscriptionPipelineTest {
         val engine = object : SpeechToTextEngine {
             override fun initialize(modelDirectory: File, language: String, type: ModelType) {}
             override fun release() {}
-            override fun transcribeStream(
-                samples: ShortArray,
-                onProgress: (progressPercent: Int, partialText: String) -> Unit
+            override suspend fun transcribe(
+                audio: ReceiveChannel<ShortArray>,
+                onProgress: (samplesRead: Long, partialText: String) -> Unit
             ): String {
+                for (block in audio) Unit
                 for (i in 0 until 5) {
                     chunksDone++
                     if (i == 1) job.cancel() // the user cancels during the second chunk
-                    onProgress(20 + 15 * i, "pezzo $i")
+                    onProgress(3200L * i, "pezzo $i")
                 }
                 return "tutto"
             }
@@ -275,5 +280,105 @@ class TranscriptionPipelineTest {
         assertEquals(2, chunksDone)
         assertTrue(states.none { state -> state is TranscriptionState.Success })
         io.mockk.coVerify(exactly = 0) { history.saveTranscription(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a long file streams through the engine with a bounded buffer`() = runTest {
+        installWhisperBase()
+        // Two hours of 16 kHz audio in blocks of 4096 samples: about 230 MB if held whole.
+        val blockCount = 2 * 3600 * 16000 / 4096
+        var sent = 0
+        var maxWaiting = 0
+        var received = 0L
+        val decoder = object : AudioProcessor() {
+            override suspend fun decode(file: File, onTotalSamples: (Long) -> Unit, sink: suspend (ShortArray) -> Unit) {
+                onTotalSamples(blockCount * 4096L)
+                repeat(blockCount) {
+                    sink(ShortArray(4096))
+                    sent++
+                }
+            }
+        }
+        val progress = mutableListOf<Int>()
+        val engine = object : SpeechToTextEngine {
+            override fun initialize(modelDirectory: File, language: String, type: ModelType) {}
+            override fun release() {}
+            override suspend fun transcribe(
+                audio: ReceiveChannel<ShortArray>,
+                onProgress: (samplesRead: Long, partialText: String) -> Unit
+            ): String {
+                var blocks = 0
+                for (block in audio) {
+                    blocks++
+                    received += block.size
+                    maxWaiting = maxOf(maxWaiting, sent - blocks)
+                    if (blocks % 1000 == 0) onProgress(received, "testo")
+                }
+                return "fine"
+            }
+        }
+
+        val result = TranscriptionPipeline(
+            audioProcessor = decoder,
+            sttEngine = engine,
+            modelManager = modelManager
+        ).execute(testAudioFile) { state ->
+            if (state is TranscriptionState.Transcribing) progress += state.progress
+        }
+
+        assertEquals("fine", result)
+        assertEquals(blockCount * 4096L, received)
+        assertTrue("blocks waiting: $maxWaiting", maxWaiting <= PCM_BUFFER_BLOCKS + 1)
+        assertEquals(progress.sorted(), progress)
+        assertTrue(progress.last() in 90..95)
+    }
+
+    @Test
+    fun `a decoder error stops the transcription with that error`() = runTest {
+        installWhisperBase()
+        val decoder = object : AudioProcessor() {
+            override suspend fun decode(file: File, onTotalSamples: (Long) -> Unit, sink: suspend (ShortArray) -> Unit) {
+                sink(ShortArray(4096))
+                throw IllegalStateException("file rovinato")
+            }
+        }
+        val states = mutableListOf<TranscriptionState>()
+
+        val error = runCatching {
+            TranscriptionPipeline(
+                audioProcessor = decoder,
+                sttEngine = FakeSpeechToTextEngine(),
+                modelManager = modelManager
+            ).execute(testAudioFile) { states += it }
+        }.exceptionOrNull()
+
+        assertEquals("file rovinato", error?.message)
+        assertTrue(states.none { it is TranscriptionState.Success })
+    }
+
+    @Test
+    fun `an engine that stops reading early does not leave the decoder waiting`() = runTest {
+        installWhisperBase()
+        val decoder = object : AudioProcessor() {
+            override suspend fun decode(file: File, onTotalSamples: (Long) -> Unit, sink: suspend (ShortArray) -> Unit) {
+                repeat(1000) { sink(ShortArray(4096)) }
+            }
+        }
+        val engine = object : SpeechToTextEngine {
+            override fun initialize(modelDirectory: File, language: String, type: ModelType) {}
+            override fun release() {}
+            override suspend fun transcribe(
+                audio: ReceiveChannel<ShortArray>,
+                onProgress: (samplesRead: Long, partialText: String) -> Unit
+            ): String = "Errore: Motore non inizializzato"
+        }
+
+        val result = TranscriptionPipeline(
+            audioProcessor = decoder,
+            sttEngine = engine,
+            modelManager = modelManager
+        ).execute(testAudioFile) {}
+
+        assertEquals("Errore: Motore non inizializzato", result)
     }
 }
