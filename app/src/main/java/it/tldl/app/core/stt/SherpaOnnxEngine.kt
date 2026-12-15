@@ -24,7 +24,12 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
     private var offlineRecognizer: OfflineRecognizer? = null
     private var vad: Vad? = null
 
+    /** What the recognizer in memory was built from, to reuse it for the next audio. */
+    private var loaded: Triple<File, String, ModelType>? = null
+
     override fun initialize(modelDirectory: File, language: String, type: ModelType) {
+        val requested = Triple(modelDirectory, language, type)
+        if (requested == loaded) return
         release()
         val files = modelDirectory.listFiles() ?: emptyArray()
         
@@ -96,6 +101,7 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
             offlineRecognizer = OfflineRecognizer(null, config)
             vad = assetManager?.let { createVad(it) }
         }
+        loaded = requested
     }
 
     private fun createVad(assets: AssetManager) = Vad(
@@ -221,5 +227,6 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
         offlineRecognizer = null
         vad?.release()
         vad = null
+        loaded = null
     }
 }

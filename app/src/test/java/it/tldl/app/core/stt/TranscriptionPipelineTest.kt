@@ -4,6 +4,7 @@ import it.tldl.app.core.audio.AudioProcessor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -161,5 +162,34 @@ class TranscriptionPipelineTest {
             parakeet.requiredFiles
         )
         assertTrue(parakeet.downloadUrl.endsWith("/resolve/main/"))
+    }
+
+    @Test
+    fun `engine stays loaded when the caller keeps it for the next audio`() = runTest {
+        installWhisperBase()
+        val fakeSttEngine = FakeSpeechToTextEngine()
+
+        TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = fakeSttEngine,
+            modelManager = modelManager,
+            releaseEngineAfterUse = false
+        ).execute(testAudioFile) {}
+
+        assertFalse(fakeSttEngine.isReleased)
+    }
+
+    @Test
+    fun `engine is released after use by default`() = runTest {
+        installWhisperBase()
+        val fakeSttEngine = FakeSpeechToTextEngine()
+
+        TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = fakeSttEngine,
+            modelManager = modelManager
+        ).execute(testAudioFile) {}
+
+        assertTrue(fakeSttEngine.isReleased)
     }
 }

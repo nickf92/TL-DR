@@ -10,7 +10,9 @@ class TranscriptionPipeline(
     private val sttEngine: SpeechToTextEngine = SherpaOnnxEngine(),
     private val modelManager: ModelManager,
     private val textCleaner: TextCleanerEngine = LocalTextCleaner(),
-    private val historyRepository: HistoryRepository? = null
+    private val historyRepository: HistoryRepository? = null,
+    /** false keeps the model in memory for the next audio: the caller then releases the engine. */
+    private val releaseEngineAfterUse: Boolean = true
 ) {
 
     suspend fun execute(
@@ -59,7 +61,7 @@ class TranscriptionPipeline(
             onProgress(TranscriptionState.Success(finalResult))
             return finalResult
         } finally {
-            sttEngine.release()
+            if (releaseEngineAfterUse) sttEngine.release()
             if (audioFile.exists()) {
                 audioFile.delete()
             }
