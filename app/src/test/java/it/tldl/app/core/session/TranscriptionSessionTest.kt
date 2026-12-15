@@ -44,7 +44,7 @@ class TranscriptionSessionTest {
     }
 
     private fun audio(name: String): File =
-        File.createTempFile(name, ".ogg").apply { writeText("audio") }
+        File.createTempFile("audio_$name", ".ogg").apply { writeText("audio") }
 
     private fun TestScope.session(fake: FakeTranscriber, now: () -> Long = { 0L }) =
         TranscriptionSession(backgroundScope, fake.transcriber, clock = now)
