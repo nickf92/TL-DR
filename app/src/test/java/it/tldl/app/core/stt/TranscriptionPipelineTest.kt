@@ -1,7 +1,9 @@
 package it.tldl.app.core.stt
 
 import it.tldl.app.core.audio.AudioProcessor
+import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,5 +237,43 @@ class TranscriptionPipelineTest {
         }
 
         assertTrue(testAudioFile.exists())
+    }
+
+    @Test
+    fun `a cancel stops the engine between chunks, with no result and no history`() = runTest {
+        installWhisperBase()
+        val history = io.mockk.mockk<it.tldl.app.core.database.HistoryRepository>(relaxed = true)
+        lateinit var job: kotlinx.coroutines.Job
+        var chunksDone = 0
+        val engine = object : SpeechToTextEngine {
+            override fun initialize(modelDirectory: File, language: String, type: ModelType) {}
+            override fun release() {}
+            override fun transcribeStream(
+                samples: ShortArray,
+                onProgress: (progressPercent: Int, partialText: String) -> Unit
+            ): String {
+                for (i in 0 until 5) {
+                    chunksDone++
+                    if (i == 1) job.cancel() // the user cancels during the second chunk
+                    onProgress(20 + 15 * i, "pezzo $i")
+                }
+                return "tutto"
+            }
+        }
+        val states = mutableListOf<TranscriptionState>()
+        val pipeline = TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = engine,
+            modelManager = modelManager,
+            historyRepository = history
+        )
+
+        job = launch { pipeline.execute(testAudioFile) { states += it } }
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals(2, chunksDone)
+        assertTrue(states.none { state -> state is TranscriptionState.Success })
+        io.mockk.coVerify(exactly = 0) { history.saveTranscription(any(), any(), any()) }
     }
 }

@@ -1,5 +1,6 @@
 package it.tldl.app.core.audio
 
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 /**
@@ -20,6 +21,8 @@ open class AudioEngine(
             } else {
                 fallbackDecoder.decodeToPcm(file)
             }
+        } catch (e: CancellationException) {
+            throw e // cancelled, not failed: no fallback
         } catch (e: Exception) {
             try {
                 fallbackDecoder.decodeToPcm(file)

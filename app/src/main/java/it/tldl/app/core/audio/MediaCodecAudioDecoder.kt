@@ -3,6 +3,8 @@ package it.tldl.app.core.audio
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -66,6 +68,8 @@ class MediaCodecAudioDecoder(
             var isCodecDone = false
 
             while (!isCodecDone) {
+                // A cancelled transcription stops decoding here; finally releases codec and extractor.
+                currentCoroutineContext().ensureActive()
                 if (!isExtractorDone) {
                     val inputBufferIndex = decoder.dequeueInputBuffer(10000)
                     if (inputBufferIndex >= 0) {

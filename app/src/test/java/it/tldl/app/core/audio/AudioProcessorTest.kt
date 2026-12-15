@@ -77,5 +77,28 @@ class AudioProcessorTest {
             tempFile.delete()
         }
     }
-}
 
+    @Test
+    fun cancellationOfThePrimaryDecoderDoesNotStartTheFallback() = runTest {
+        var fallbackCalled = false
+        val primary = object : AudioDecoder {
+            override fun canDecode(file: File) = true
+            override suspend fun decodeToPcm(file: File): ShortArray =
+                throw kotlinx.coroutines.CancellationException("annullata")
+        }
+        val fallback = object : AudioDecoder {
+            override fun canDecode(file: File) = true
+            override suspend fun decodeToPcm(file: File): ShortArray {
+                fallbackCalled = true
+                return shortArrayOf()
+            }
+        }
+        val tempFile = File.createTempFile("test_voice_cancel", ".opus")
+
+        val error = runCatching { AudioEngine(primary, fallback).decodeToPcm(tempFile) }.exceptionOrNull()
+
+        assertTrue(error is kotlinx.coroutines.CancellationException)
+        assertTrue(!fallbackCalled)
+        tempFile.delete()
+    }
+}
