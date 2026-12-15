@@ -1,5 +1,7 @@
 package it.tldl.app.ui
 
+import it.tldl.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -91,7 +93,7 @@ fun SingleChoiceDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
 
@@ -114,7 +116,7 @@ fun ModelRow(
                 if (model.isIdealCap) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Consigliato",
+                        stringResource(R.string.model_recommended),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -126,8 +128,8 @@ fun ModelRow(
                 Text(modelSummary(model))
                 when {
                     state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
-                    state.isDownloading -> Text("Download ${state.downloadProgress}%")
-                    state.isSelected -> Text("In uso", color = MaterialTheme.colorScheme.primary)
+                    state.isDownloading -> Text(stringResource(R.string.model_downloading, state.downloadProgress))
+                    state.isSelected -> Text(stringResource(R.string.model_in_use), color = MaterialTheme.colorScheme.primary)
                     !state.isDownloaded -> Text(
                         modelFit(state.isSafe),
                         color = if (state.isSafe) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
@@ -144,13 +146,13 @@ fun ModelRow(
                         strokeWidth = 3.dp
                     )
                     state.isDownloaded -> {
-                        if (!state.isSelected) TextButton(onClick = { onSelectClick(model.id) }) { Text("Usa") }
+                        if (!state.isSelected) TextButton(onClick = { onSelectClick(model.id) }) { Text(stringResource(R.string.action_use)) }
                         IconButton(onClick = { onDeleteClick(model.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Elimina ${model.name}")
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.model_delete, model.name))
                         }
                     }
                     else -> IconButton(onClick = { onDownloadClick(model) }) {
-                        Icon(Icons.Default.Download, contentDescription = "Scarica ${model.name}")
+                        Icon(Icons.Default.Download, contentDescription = stringResource(R.string.model_download, model.name))
                     }
                 }
             }
@@ -163,7 +165,7 @@ fun ModelRow(
 private fun ModelRowsPreview() = TLDLTheme(dynamicColor = false) {
     Surface {
         Column {
-            SettingsSection("Modelli vocali")
+            SettingsSection(stringResource(R.string.settings_section_models))
             ModelRow(ModelItemState(ModelInfo("a", "Whisper Base", 600, 150, description = "Multilingua, veloce", isIdealCap = true), isDownloaded = true, isSelected = true), {}, {}, {})
             ModelRow(ModelItemState(ModelInfo("b", "Whisper Small", 1200, 375, description = "Multilingua, più precisa"), isDownloaded = false, isDownloading = true, downloadProgress = 38), {}, {}, {})
             ModelRow(ModelItemState(ModelInfo("c", "Parakeet TDT v3", 1500, 671, description = "25 lingue europee, la più precisa"), isDownloaded = false, isSafe = false), {}, {}, {})

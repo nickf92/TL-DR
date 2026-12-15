@@ -1,5 +1,7 @@
 package it.tldl.app.ui
 
+import it.tldl.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.ScrollState
@@ -67,6 +69,7 @@ fun TranscriptionBottomSheet(
     onOpenApp: () -> Unit = {}
 ) {
     var isAppOpened by remember { mutableStateOf(false) }
+    val openAppLabel = stringResource(R.string.action_open_app)
 
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
@@ -88,7 +91,7 @@ fun TranscriptionBottomSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClickLabel = "Apri l'app") {
+                    .clickable(onClickLabel = openAppLabel) {
                         if (!isAppOpened) {
                             isAppOpened = true
                             onOpenApp()
@@ -97,7 +100,7 @@ fun TranscriptionBottomSheet(
                     // Screen readers cannot drag the handle up: the same move as an action.
                     .semantics {
                         customActions = listOf(
-                            CustomAccessibilityAction("Apri l'app") {
+                            CustomAccessibilityAction(openAppLabel) {
                                 if (!isAppOpened) {
                                     isAppOpened = true
                                     onOpenApp()
@@ -158,6 +161,7 @@ fun TranscriptionSheetContent(
 ) {
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val copiedText = stringResource(R.string.text_copied)
     val coroutineScope = rememberCoroutineScope()
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -197,19 +201,19 @@ fun TranscriptionSheetContent(
             ) { state ->
                 when (state) {
                     SheetUiState.Waiting -> ProgressScreen(
-                        label = "In attesa…",
+                        label = stringResource(R.string.sheet_waiting),
                         percent = null,
                         partialText = "",
                         onCancelClick = onCancelClick
                     )
                     SheetUiState.Preparing -> ProgressScreen(
-                        label = "Preparo l'audio…",
+                        label = stringResource(R.string.sheet_preparing),
                         percent = null,
                         partialText = "",
                         onCancelClick = onCancelClick
                     )
                     is SheetUiState.Transcribing -> ProgressScreen(
-                        label = "Trascrivo…",
+                        label = stringResource(R.string.sheet_transcribing),
                         percent = state.percent,
                         partialText = state.partialText,
                         onCancelClick = onCancelClick
@@ -232,7 +236,7 @@ fun TranscriptionSheetContent(
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Condividi")
+                                Text(stringResource(R.string.action_share))
                             }
 
                             Button(
@@ -241,7 +245,7 @@ fun TranscriptionSheetContent(
                                     onCopyClick(state.text)
                                     if (!systemConfirmsCopy()) {
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Testo copiato")
+                                            snackbarHostState.showSnackbar(copiedText)
                                         }
                                     }
                                 },
@@ -249,15 +253,14 @@ fun TranscriptionSheetContent(
                             ) {
                                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Copia")
+                                Text(stringResource(R.string.action_copy))
                             }
                         }
                     }
                     SheetUiState.NoSpeech -> MessageScreen(
                         icon = Icons.Default.VoiceOverOff,
-                        title = "Nessun parlato riconosciuto",
-                        body = if (playback.isAvailable) "Il vocale sembra vuoto o troppo disturbato. Puoi ascoltarlo qui sotto."
-                        else "Il vocale sembra vuoto o troppo disturbato.",
+                        title = stringResource(R.string.sheet_no_speech_title),
+                        body = stringResource(if (playback.isAvailable) R.string.sheet_no_speech_body_listen else R.string.sheet_no_speech_body),
                         playback = playback,
                         onPlayAudioClick = onPlayAudioClick,
                         onSeekAudio = onSeekAudio,
@@ -265,17 +268,17 @@ fun TranscriptionSheetContent(
                     )
                     SheetUiState.NoModel -> MessageScreen(
                         icon = Icons.Default.Download,
-                        title = "Serve un modello vocale",
-                        body = "TL;DL trascrive sul telefono, senza internet. Scarica un modello una volta sola dalle impostazioni, poi condividi di nuovo il vocale.",
+                        title = stringResource(R.string.sheet_no_model_title),
+                        body = stringResource(R.string.sheet_no_model_body),
                         playback = SheetPlayback(),
                         onPlayAudioClick = onPlayAudioClick,
                         onSeekAudio = onSeekAudio,
                         onClose = onClose,
-                        primaryAction = "Scegli modello" to onChooseModel
+                        primaryAction = stringResource(R.string.action_choose_model) to onChooseModel
                     )
                     is SheetUiState.Failed -> MessageScreen(
                         icon = Icons.Default.ErrorOutline,
-                        title = "Trascrizione non riuscita",
+                        title = stringResource(R.string.sheet_failed_title),
                         body = state.message,
                         playback = playback,
                         onPlayAudioClick = onPlayAudioClick,
@@ -285,7 +288,7 @@ fun TranscriptionSheetContent(
                     )
                     SheetUiState.Cancelled -> MessageScreen(
                         icon = null,
-                        title = "Trascrizione annullata",
+                        title = stringResource(R.string.sheet_cancelled_title),
                         body = null,
                         playback = SheetPlayback(),
                         onPlayAudioClick = onPlayAudioClick,
@@ -299,7 +302,7 @@ fun TranscriptionSheetContent(
                 TextButton(onClick = onDelete, modifier = Modifier.padding(top = 4.dp)) {
                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Elimina")
+                    Text(stringResource(R.string.action_delete))
                 }
             }
         }
@@ -325,7 +328,7 @@ private fun ProgressScreen(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             if (percent != null) {
-                Text("$percent%", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.sheet_percent, percent), style = MaterialTheme.typography.labelLarge)
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -356,7 +359,7 @@ private fun ProgressScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
         TextButton(onClick = onCancelClick) {
-            Text("Annulla")
+            Text(stringResource(R.string.action_cancel))
         }
     }
 }
@@ -403,11 +406,11 @@ private fun MessageScreen(
                 Text(primaryAction.first)
             }
             TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-                Text("Chiudi")
+                Text(stringResource(R.string.action_close))
             }
         } else {
             OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-                Text("Chiudi")
+                Text(stringResource(R.string.action_close))
             }
         }
     }
@@ -460,12 +463,13 @@ private fun PlayerRow(
         FilledTonalIconButton(onClick = onPlayAudioClick) {
             Icon(
                 imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (playback.isPlaying) "Metti in pausa" else "Ascolta il vocale"
+                contentDescription = stringResource(if (playback.isPlaying) R.string.player_pause else R.string.player_play)
             )
         }
         Spacer(Modifier.width(8.dp))
         // While dragging, the thumb follows the finger; the audio moves on release.
         var dragFraction by remember { mutableStateOf<Float?>(null) }
+        val positionLabel = stringResource(R.string.player_position)
         val shownFraction = dragFraction ?: playbackFraction(playback.positionMs, playback.durationMs)
         Slider(
             value = shownFraction,
@@ -478,7 +482,7 @@ private fun PlayerRow(
             modifier = Modifier
                 .weight(1f)
                 .semantics {
-                    contentDescription = "Posizione nel vocale"
+                    contentDescription = positionLabel
                     stateDescription = playbackStateDescription(
                         dragFraction?.let { seekPositionMs(it, playback.durationMs) } ?: playback.positionMs,
                         playback.durationMs
@@ -488,7 +492,7 @@ private fun PlayerRow(
         Spacer(Modifier.width(8.dp))
         val shownPositionMs = dragFraction?.let { seekPositionMs(it, playback.durationMs) } ?: playback.positionMs
         Text(
-            text = "${formatPlaybackTime(shownPositionMs)} / ${formatPlaybackTime(playback.durationMs)}",
+            text = stringResource(R.string.player_time, formatPlaybackTime(shownPositionMs), formatPlaybackTime(playback.durationMs)),
             // Fixed-width digits: the text does not jitter while the audio plays.
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
         )

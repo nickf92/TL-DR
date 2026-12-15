@@ -1,5 +1,6 @@
 package it.tldl.app
 
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -73,21 +74,21 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted -> 
         if (!isGranted) {
-            Toast.makeText(this, "Permesso notifiche negato", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.notifications_denied, Toast.LENGTH_LONG).show()
         }
     }
 
     /** The previous run crashed: show the report, ready to copy and send. */
     private fun showCrashReport(report: String) {
         android.app.AlertDialog.Builder(this)
-            .setTitle("L'app si è chiusa per un errore")
+            .setTitle(R.string.crash_title)
             .setMessage(report)
-            .setPositiveButton("Copia") { _, _ ->
-                if (copyText(this, "Errore TL;DL", report)) {
-                    Toast.makeText(this, "Errore copiato", Toast.LENGTH_SHORT).show()
+            .setPositiveButton(R.string.action_copy) { _, _ ->
+                if (copyText(this, getString(R.string.crash_title), report)) {
+                    Toast.makeText(this, R.string.crash_copied, Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Chiudi", null)
+            .setNegativeButton(R.string.action_close, null)
             .show()
     }
 
@@ -151,17 +152,17 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
                         IconButton(onClick = { isSettingsOpen = true }) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
-                                contentDescription = "Impostazioni"
+                                contentDescription = stringResource(R.string.home_settings)
                             )
                         }
                         if (historyItems.isNotEmpty()) {
                             Box {
                                 IconButton(onClick = { isMenuOpen = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = "Altre azioni")
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
                                 }
                                 DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
                                     DropdownMenuItem(
-                                        text = { Text("Elimina tutto") },
+                                        text = { Text(stringResource(R.string.home_delete_all)) },
                                         onClick = {
                                             isMenuOpen = false
                                             showClearHistoryDialog = true
@@ -212,25 +213,25 @@ fun SettingsScreen(
     if (showDisableHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showDisableHistoryDialog = false },
-            title = { Text("Disattivare la cronologia?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.history_disable_dialog_title), fontWeight = FontWeight.Bold) },
             text = {
-                Text("Sul telefono ci sono trascrizioni salvate e cifrate. Puoi eliminarle per sempre, insieme alla loro chiave, oppure conservarle nascoste: torneranno visibili se riattivi la cronologia.")
+                Text(stringResource(R.string.history_disable_dialog_body))
             },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.disableHistory(deleteSaved = true)
                         showDisableHistoryDialog = false
-                        Toast.makeText(context, "Cronologia salvata eliminata", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.history_saved_deleted, Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Elimina cronologia salvata") }
+                ) { Text(stringResource(R.string.history_disable_dialog_delete)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     viewModel.disableHistory(deleteSaved = false)
                     showDisableHistoryDialog = false
-                }) { Text("Conserva (nascosta)") }
+                }) { Text(stringResource(R.string.history_disable_dialog_keep)) }
             }
         )
     }
@@ -254,29 +255,29 @@ fun SettingsScreen(
                 )
             },
             title = {
-                Text("Eliminare ${model.name}?")
+                Text(stringResource(R.string.model_delete_dialog_title, model.name))
             },
             text = {
-                Text("Il modello viene tolto dal telefono. Per usarlo di nuovo dovrai riscaricarlo.")
+                Text(stringResource(R.string.model_delete_dialog_body))
             },
             confirmButton = {
                 Button(
                     onClick = {
                         onDelete(model.id)
                         modelToDelete = null
-                        Toast.makeText(context, "Modello eliminato", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.model_deleted, Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Elimina")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { modelToDelete = null }) {
-                    Text("Annulla")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -285,7 +286,7 @@ fun SettingsScreen(
     var isLanguageDialogOpen by remember { mutableStateOf(false) }
     if (isLanguageDialogOpen) {
         SingleChoiceDialog(
-            title = "Lingua dei vocali",
+            title = stringResource(R.string.settings_language),
             options = TRANSCRIPTION_LANGUAGES,
             selected = transcriptionLanguage,
             onSelect = {
@@ -299,12 +300,12 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Impostazioni") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Indietro"
+                            contentDescription = stringResource(R.string.action_back)
                         )
                     }
                 }
@@ -317,10 +318,10 @@ fun SettingsScreen(
                 .padding(padding),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            item(key = "section_transcription") { SettingsSection("Trascrizione") }
+            item(key = "section_transcription") { SettingsSection(stringResource(R.string.settings_section_transcription)) }
             item(key = "transcription_language") {
                 ValueSetting(
-                    title = "Lingua dei vocali",
+                    title = stringResource(R.string.settings_language),
                     value = TRANSCRIPTION_LANGUAGES.firstOrNull { it.first == transcriptionLanguage }?.second
                         ?: transcriptionLanguage,
                     onClick = { isLanguageDialogOpen = true }
@@ -328,18 +329,18 @@ fun SettingsScreen(
             }
             item(key = "cleaner_switch") {
                 SwitchSetting(
-                    title = "Pulizia automatica del testo",
-                    description = "Aggiunge la punteggiatura e toglie gli intercalari (ehm, mmm). Solo per l'italiano.",
+                    title = stringResource(R.string.settings_cleaner),
+                    description = stringResource(R.string.settings_cleaner_description),
                     checked = isCleanerEnabled,
                     onCheckedChange = { viewModel.toggleTextCleaner(it) }
                 )
             }
 
-            item(key = "section_privacy") { SettingsSection("Privacy") }
+            item(key = "section_privacy") { SettingsSection(stringResource(R.string.settings_section_privacy)) }
             item(key = "history_opt_in_switch") {
                 SwitchSetting(
-                    title = "Salva la cronologia",
-                    description = "Le trascrizioni restano solo su questo telefono, cifrate.",
+                    title = stringResource(R.string.settings_history),
+                    description = stringResource(R.string.settings_history_description),
                     checked = isHistoryOptIn,
                     onCheckedChange = { enabled ->
                         if (!enabled && viewModel.hasSavedHistory()) showDisableHistoryDialog = true
@@ -348,10 +349,10 @@ fun SettingsScreen(
                 )
             }
 
-            item(key = "section_models") { SettingsSection("Modelli vocali") }
+            item(key = "section_models") { SettingsSection(stringResource(R.string.settings_section_models)) }
             item(key = "free_memory") {
                 Text(
-                    text = "Memoria libera sul telefono: ${formatMemory(availableRam)}",
+                    text = stringResource(R.string.settings_free_memory, formatMemory(availableRam)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -379,16 +380,16 @@ fun SettingsScreen(
 
             // Only worth a section when there is more than the built-in rules to choose from.
             if (cleaningModels.isNotEmpty()) {
-                item(key = "section_cleaner") { SettingsSection("Pulizia del testo") }
+                item(key = "section_cleaner") { SettingsSection(stringResource(R.string.settings_section_cleaner)) }
                 item(key = "rules_cleaner") {
                     val isRulesSelected = selectedCleanerId == "rules"
                     ListItem(
-                        headlineContent = { Text("Regole integrate") },
+                        headlineContent = { Text(stringResource(R.string.settings_rules_cleaner)) },
                         supportingContent = {
-                            Text(if (isRulesSelected) "In uso" else "Leggere e immediate")
+                            Text(stringResource(if (isRulesSelected) R.string.model_in_use else R.string.settings_rules_cleaner_description))
                         },
                         trailingContent = {
-                            if (!isRulesSelected) TextButton(onClick = { onSelectCleaner("rules") }) { Text("Usa") }
+                            if (!isRulesSelected) TextButton(onClick = { onSelectCleaner("rules") }) { Text(stringResource(R.string.action_use)) }
                         }
                     )
                 }
@@ -433,6 +434,12 @@ fun HistoryScreen(
 
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    // Read here, where they follow configuration changes, for the callbacks below.
+    val deletedText = stringResource(R.string.history_deleted)
+    val undoText = stringResource(R.string.action_cancel)
+    val copiedText = stringResource(R.string.text_copied)
+    val clipLabel = stringResource(R.string.clip_label_transcription)
+    val shareTitle = stringResource(R.string.share_transcription)
 
     val filteredItems = remember(historyItems, searchQuery, pendingDeletes) {
         visibleHistory(historyItems, searchQuery, pendingDeletes)
@@ -446,8 +453,8 @@ fun HistoryScreen(
             var undone = false
             try {
                 undone = snackbarHostState.showSnackbar(
-                    message = "Trascrizione eliminata",
-                    actionLabel = "Annulla",
+                    message = deletedText,
+                    actionLabel = undoText,
                     duration = SnackbarDuration.Short
                 ) == SnackbarResult.ActionPerformed
             } finally {
@@ -467,9 +474,9 @@ fun HistoryScreen(
         AlertDialog(
             onDismissRequest = { showResetHistoryDialog = false },
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Ricominciare da zero?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.history_reset_dialog_title), fontWeight = FontWeight.Bold) },
             text = {
-                Text("La cronologia salvata non si può più decifrare e verrà eliminata per sempre, insieme alla sua chiave. Le nuove trascrizioni verranno salvate in una cronologia cifrata nuova.")
+                Text(stringResource(R.string.history_reset_dialog_body))
             },
             confirmButton = {
                 Button(
@@ -478,10 +485,10 @@ fun HistoryScreen(
                         showResetHistoryDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Elimina e ricomincia") }
+                ) { Text(stringResource(R.string.history_reset_dialog_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showResetHistoryDialog = false }) { Text("Annulla") }
+                TextButton(onClick = { showResetHistoryDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -498,29 +505,29 @@ fun HistoryScreen(
                 )
             },
             title = {
-                Text("Svuotare la Cronologia?", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.history_clear_dialog_title), fontWeight = FontWeight.Bold)
             },
             text = {
-                Text("Sei sicuro di voler eliminare tutte le trascrizioni salvate? Questa azione non può essere annullata.")
+                Text(stringResource(R.string.history_clear_dialog_body))
             },
             confirmButton = {
                 Button(
                     onClick = {
                         viewModel.clearHistory()
                         onClearHistoryDialogClosed()
-                        Toast.makeText(context, "Cronologia svuotata", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.history_cleared, Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Elimina Tutto")
+                    Text(stringResource(R.string.home_delete_all))
                 }
             },
             dismissButton = {
                 TextButton(onClick = onClearHistoryDialogClosed) {
-                    Text("Annulla")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -539,14 +546,14 @@ fun HistoryScreen(
                 uiState = sheetUiState(TranscriptionState.Success(item.transcribedText)),
                 playback = SheetPlayback(),
                 // The sheet confirms the copy where Android does not.
-                onCopyClick = { text -> copyText(context, "Trascrizione", text) },
+                onCopyClick = { text -> copyText(context, clipLabel, text) },
                 onShareClick = { text ->
                     val sendIntent = android.content.Intent().apply {
                         action = android.content.Intent.ACTION_SEND
                         putExtra(android.content.Intent.EXTRA_TEXT, text)
                         type = "text/plain"
                     }
-                    context.startActivity(android.content.Intent.createChooser(sendIntent, "Condividi trascrizione"))
+                    context.startActivity(android.content.Intent.createChooser(sendIntent, shareTitle))
                 },
                 onClose = { selectedDetailItem = null },
                 onCancelClick = {},
@@ -587,12 +594,12 @@ fun HistoryScreen(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Cerca nelle trascrizioni...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Cerca") },
+            placeholder = { Text(stringResource(R.string.search_placeholder)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_icon)) },
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Cancella ricerca")
+                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
                     }
                 }
             } else null,
@@ -613,7 +620,7 @@ fun HistoryScreen(
             ) {
                 if (searchQuery.isNotBlank()) {
                     Text(
-                        text = "Nessun risultato per \"$searchQuery\"",
+                        text = stringResource(R.string.search_no_results, searchQuery),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -636,8 +643,8 @@ fun HistoryScreen(
                         nowMs = nowMs,
                         onItemClick = { selectedDetailItem = it },
                         onCopyClick = { text ->
-                            if (copyText(context, "Trascrizione", text)) {
-                                coroutineScope.launch { snackbarHostState.showSnackbar("Testo copiato") }
+                            if (copyText(context, clipLabel, text)) {
+                                coroutineScope.launch { snackbarHostState.showSnackbar(copiedText) }
                             }
                         },
                         onDeleteClick = { deleteWithUndo(it) }

@@ -70,9 +70,9 @@ class TransparentShareActivity : ComponentActivity() {
         val requestState: StateFlow<TranscriptionState> = requestId?.let { session.observe(it) }
             ?: MutableStateFlow(
                 TranscriptionState.Error(
-                    if (requestId == null) "Nessun file audio ricevuto"
+                    if (requestId == null) getString(R.string.sheet_no_audio)
                     // The process was restarted: the transcription it ran is gone.
-                    else "Trascrizione non più disponibile"
+                    else getString(R.string.sheet_expired)
                 )
             )
 
@@ -201,7 +201,7 @@ class TransparentShareActivity : ComponentActivity() {
     private fun toggleAudioPlayback(onStateChanged: (Boolean) -> Unit) {
         val player = preparedPlayer { onStateChanged(false) }
         if (player == null) {
-            Toast.makeText(this, "Impossibile riprodurre l'audio", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.player_error, Toast.LENGTH_SHORT).show()
             onStateChanged(false)
             return
         }
@@ -219,7 +219,7 @@ class TransparentShareActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             android.util.Log.e("TransparentShareActivity", "Error playing audio file", e)
-            Toast.makeText(this, "Impossibile riprodurre l'audio", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.player_error, Toast.LENGTH_SHORT).show()
             onStateChanged(false)
         }
     }
@@ -279,7 +279,7 @@ class TransparentShareActivity : ComponentActivity() {
 
     private fun copyToClipboard(text: String) {
         // The sheet confirms the copy where Android does not (see systemConfirmsCopy).
-        copyText(this, "Trascrizione", text)
+        copyText(this, getString(R.string.clip_label_transcription), text)
     }
 
     private fun shareText(text: String) {
@@ -288,6 +288,6 @@ class TransparentShareActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_TEXT, text)
             type = "text/plain"
         }
-        startActivity(Intent.createChooser(sendIntent, "Condividi testo trascritto"))
+        startActivity(Intent.createChooser(sendIntent, getString(R.string.share_transcription)))
     }
 }
