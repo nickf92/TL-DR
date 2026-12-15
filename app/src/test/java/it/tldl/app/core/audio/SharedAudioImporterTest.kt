@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -17,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
@@ -80,5 +82,32 @@ class SharedAudioImporterTest {
         val file = SharedAudioImporter.cacheFileFor(context.cacheDir, null, now = 7L)
         assertTrue(file.name.startsWith("input_audio_"))
         assertEquals("input_audio_7.audio", file.name)
+    }
+
+    @Test
+    fun `ownedAudio accepts only the copies in the cache`() {
+        val cache = context.cacheDir
+        val copy = File(cache, "input_audio_1.ogg")
+
+        assertEquals(copy, SharedAudioImporter.ownedAudio(cache, copy.absolutePath))
+        assertNull(SharedAudioImporter.ownedAudio(cache, null))
+        assertNull(SharedAudioImporter.ownedAudio(cache, File(cache, "other.ogg").absolutePath))
+        assertNull(SharedAudioImporter.ownedAudio(cache, File(context.filesDir, "input_audio_1.ogg").absolutePath))
+        assertNull(SharedAudioImporter.ownedAudio(cache, "${cache.absolutePath}/../files/input_audio_1.ogg"))
+    }
+
+    @Test
+    fun `deleteOrphans removes only the old copies`() {
+        val cache = File(context.cacheDir, "orphans").apply { mkdirs() }
+        val now = 10 * SharedAudioImporter.ORPHAN_MAX_AGE_MS
+        val old = File(cache, "input_audio_old.ogg").apply { writeText("x"); setLastModified(now - SharedAudioImporter.ORPHAN_MAX_AGE_MS - 1) }
+        val recent = File(cache, "input_audio_new.ogg").apply { writeText("x"); setLastModified(now - 1000) }
+        val unrelated = File(cache, "model.tmp").apply { writeText("x"); setLastModified(0) }
+
+        assertEquals(1, SharedAudioImporter.deleteOrphans(cache, now))
+
+        assertFalse(old.exists())
+        assertTrue(recent.exists())
+        assertTrue(unrelated.exists())
     }
 }
