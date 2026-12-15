@@ -1,12 +1,28 @@
 package it.tldl.app.core.stt
 
+import android.content.res.AssetManager
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
-class SherpaOnnxEngine : SpeechToTextEngine {
+/** Silero VAD model bundled in the app's assets. */
+private const val VAD_MODEL_ASSET = "silero_vad.onnx"
+
+/** Samples the VAD reads at a time (the window Silero expects at 16 kHz). */
+private const val VAD_WINDOW_SAMPLES = 512
+
+/** Inference threads: one per core, up to 4, past which phones gain little. */
+internal fun recommendedThreadCount(cores: Int = Runtime.getRuntime().availableProcessors()): Int =
+    cores.coerceIn(1, 4)
+
+/**
+ * With [assetManager], Whisper decodes only the speech that the Silero VAD finds;
+ * without it, the audio is cut into fixed windows.
+ */
+class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechToTextEngine {
 
     private var onlineRecognizer: OnlineRecognizer? = null
     private var offlineRecognizer: OfflineRecognizer? = null
+    private var vad: Vad? = null
 
     override fun initialize(modelDirectory: File, language: String) {
         release()
@@ -30,7 +46,7 @@ class SherpaOnnxEngine : SpeechToTextEngine {
                         joiner = joiner.absolutePath,
                     ),
                     tokens = tokens.absolutePath,
-                    numThreads = 2,
+                    numThreads = recommendedThreadCount(),
                     debug = false
                 ),
                 decodingMethod = "greedy_search",
@@ -51,13 +67,49 @@ class SherpaOnnxEngine : SpeechToTextEngine {
                         task = "transcribe"
                     ),
                     tokens = tokens.absolutePath,
-                    numThreads = 2,
+                    numThreads = recommendedThreadCount(),
                     debug = false
                 ),
                 decodingMethod = "greedy_search"
             )
             offlineRecognizer = OfflineRecognizer(null, config)
+            vad = assetManager?.let { createVad(it) }
         }
+    }
+
+    private fun createVad(assets: AssetManager) = Vad(
+        assetManager = assets,
+        config = VadModelConfig(
+            sileroVadModelConfig = SileroVadModelConfig(
+                model = VAD_MODEL_ASSET,
+                threshold = 0.5F,
+                minSilenceDuration = 0.5F,
+                minSpeechDuration = 0.25F,
+                windowSize = VAD_WINDOW_SAMPLES,
+                maxSpeechDuration = 20.0F,
+            ),
+            sampleRate = SpeechChunker.SAMPLE_RATE,
+            numThreads = 1,
+        )
+    )
+
+    /** The speech segments of [samples], in order, without the silence between them. */
+    private fun detectSpeech(vad: Vad, samples: FloatArray): List<FloatArray> {
+        val segments = mutableListOf<FloatArray>()
+        fun drain() {
+            while (!vad.empty()) {
+                segments += vad.front().samples
+                vad.pop()
+            }
+        }
+        vad.reset()
+        for (start in samples.indices step VAD_WINDOW_SAMPLES) {
+            vad.acceptWaveform(samples.copyOfRange(start, minOf(start + VAD_WINDOW_SAMPLES, samples.size)))
+            drain()
+        }
+        vad.flush()
+        drain()
+        return segments
     }
 
     override fun transcribeStream(
@@ -111,35 +163,17 @@ class SherpaOnnxEngine : SpeechToTextEngine {
     ): String {
         val engine = offlineRecognizer!!
         val floatSamples = FloatArray(samples.size) { samples[it] / 32768.0f }
-        val totalSamples = floatSamples.size
-        
-        // Whisper operates on 30-second windows (30s * 16000Hz = 480,000 samples)
-        val windowSize = 30 * 16000
 
-        if (totalSamples <= windowSize) {
-            val stream = engine.createStream()
-            return try {
-                stream.acceptWaveform(floatSamples, 16000)
-                engine.decode(stream)
-                val result = engine.getResult(stream).text
-                onProgress(95, result)
-                result
-            } finally {
-                stream.release()
-            }
-        }
+        // Whisper operates on 30-second windows: with the VAD, only speech is decoded,
+        // so silence cannot make it hallucinate and no word is cut at a window edge.
+        val chunks = vad?.let { SpeechChunker.group(detectSpeech(it, floatSamples)) }
+            ?: SpeechChunker.split(floatSamples)
 
         val fullTextBuilder = StringBuilder()
-        val numChunks = (totalSamples + windowSize - 1) / windowSize
-
-        for (i in 0 until numChunks) {
-            val start = i * windowSize
-            val end = minOf(start + windowSize, totalSamples)
-            val chunk = floatSamples.copyOfRange(start, end)
-
+        chunks.forEachIndexed { i, chunk ->
             val stream = engine.createStream()
             try {
-                stream.acceptWaveform(chunk, 16000)
+                stream.acceptWaveform(chunk, SpeechChunker.SAMPLE_RATE)
                 engine.decode(stream)
                 val text = engine.getResult(stream).text.trim()
 
@@ -151,7 +185,7 @@ class SherpaOnnxEngine : SpeechToTextEngine {
                 stream.release()
             }
 
-            val progress = (20 + (((i + 1) * 75) / numChunks)).coerceIn(20, 95)
+            val progress = (20 + (((i + 1) * 75) / chunks.size)).coerceIn(20, 95)
             onProgress(progress, fullTextBuilder.toString())
         }
 
@@ -163,5 +197,7 @@ class SherpaOnnxEngine : SpeechToTextEngine {
         onlineRecognizer = null
         offlineRecognizer?.release()
         offlineRecognizer = null
+        vad?.release()
+        vad = null
     }
 }
