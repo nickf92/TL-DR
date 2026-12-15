@@ -1,5 +1,7 @@
 package it.tldl.app.core.session
 
+import it.tldl.app.core.service.ErrorReason
+import it.tldl.app.core.service.MissingModelException
 import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -166,7 +168,8 @@ class TranscriptionSession(
             throw e
         } catch (t: Throwable) {
             // Also a native library that fails to load: the request ends, the session goes on.
-            setState(request, TranscriptionState.Error(t.message ?: "Errore sconosciuto"))
+            val reason = if (t is MissingModelException) ErrorReason.NO_MODEL else ErrorReason.OTHER
+            setState(request, TranscriptionState.Error(t.message ?: "Errore sconosciuto", reason))
         }
     }
 

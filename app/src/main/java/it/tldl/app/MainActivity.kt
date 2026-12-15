@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         val DOUBLE_SPACE_REGEX = Regex("\\s+")
+        /** Opens the settings, where the models are, instead of the history. */
+        const val EXTRA_OPEN_SETTINGS = "open_settings"
     }
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -113,7 +115,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MainScreen()
+                    MainScreen(openSettings = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false))
                 }
             }
         }
@@ -122,8 +124,8 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(viewModel: SettingsViewModel = viewModel()) {
-    var isSettingsOpen by remember { mutableStateOf(false) }
+fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean = false) {
+    var isSettingsOpen by remember { mutableStateOf(openSettings) }
     val transcriptionModels by viewModel.transcriptionModels.collectAsState()
     val activeModelName = remember(transcriptionModels) {
         transcriptionModels.find { it.isSelected }?.info?.name

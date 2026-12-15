@@ -21,7 +21,9 @@ import it.tldl.app.core.service.TranscriptionService
 import it.tldl.app.core.service.TranscriptionState
 import it.tldl.app.core.session.TranscriptionSession
 import it.tldl.app.core.session.TranscriptionSessions
+import it.tldl.app.ui.SheetPlayback
 import it.tldl.app.ui.TranscriptionBottomSheet
+import it.tldl.app.ui.sheetUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -96,22 +98,6 @@ class TransparentShareActivity : ComponentActivity() {
                     } while (isAudioPlaying)
                 }
 
-                val progressPercent = when (state) {
-                    is TranscriptionState.Transcribing -> (state as TranscriptionState.Transcribing).progress
-                    is TranscriptionState.Decoding -> 0
-                    is TranscriptionState.Success -> 100
-                    else -> 0
-                }
-
-                val transcribedText = when (state) {
-                    is TranscriptionState.Transcribing -> (state as TranscriptionState.Transcribing).partialText
-                    is TranscriptionState.Success -> (state as TranscriptionState.Success).text
-                    is TranscriptionState.Error -> "Errore: ${(state as TranscriptionState.Error).message}"
-                    is TranscriptionState.Cancelled -> "Trascrizione annullata"
-                    else -> ""
-                }
-
-                val isFinished = state.isTerminal
                 // Read again at every state change: the audio is ready once copied.
                 val isAudioAvailable = requestId?.let { id -> session.audioOf(id) } != null
 
@@ -125,13 +111,13 @@ class TransparentShareActivity : ComponentActivity() {
                 }
 
                 TranscriptionBottomSheet(
-                    progressPercent = progressPercent,
-                    transcribedText = transcribedText,
-                    isFinished = isFinished,
-                    isPlayingAudio = isAudioPlaying,
-                    isAudioAvailable = isAudioAvailable,
-                    playbackPositionMs = playbackPositionMs,
-                    playbackDurationMs = playbackDurationMs,
+                    uiState = sheetUiState(state),
+                    playback = SheetPlayback(
+                        isAvailable = isAudioAvailable,
+                        isPlaying = isAudioPlaying,
+                        positionMs = playbackPositionMs,
+                        durationMs = playbackDurationMs,
+                    ),
                     onCopyClick = { textToCopy ->
                         copyToClipboard(textToCopy)
                     },
@@ -156,8 +142,9 @@ class TransparentShareActivity : ComponentActivity() {
                     onDismiss = {
                         finish()
                     },
-                    onGoToSettings = {
+                    onChooseModel = {
                         val intent = Intent(this@TransparentShareActivity, MainActivity::class.java)
+                            .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
                         startActivity(intent)
                         finish()
                     },
