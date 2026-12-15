@@ -4,7 +4,8 @@ import androidx.compose.runtime.Immutable
 
 enum class ModelType {
     ZIPFORMER,
-    WHISPER
+    WHISPER,
+    PARAKEET
 }
 
 enum class ModelCategory {
