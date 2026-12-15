@@ -29,11 +29,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -61,6 +59,7 @@ import it.tldl.app.ui.historyDate
 import it.tldl.app.ui.historyDetailSubtitle
 import it.tldl.app.ui.sheetUiState
 import it.tldl.app.ui.WelcomeCard
+import it.tldl.app.ui.Wordmark
 import it.tldl.app.ui.homeNotice
 import it.tldl.app.ui.visibleHistory
 import it.tldl.app.ui.SettingsViewModel
@@ -147,12 +146,8 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
             topBar = {
                 TopAppBar(
                     title = {
-                        // The logo already spells the name, so it stands alone.
-                        Image(
-                            painter = painterResource(R.drawable.ic_logo),
-                            contentDescription = "TL;DL",
-                            modifier = Modifier.size(40.dp)
-                        )
+                        // The name drawn as in the app icon.
+                        Wordmark()
                     },
                     actions = {
                         IconButton(onClick = { isSettingsOpen = true }) {
