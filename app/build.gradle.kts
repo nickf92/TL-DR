@@ -47,6 +47,16 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // Release build signed with the committed debug key, to measure real performance
+        // (R8, no debuggable overhead) on a phone. Its own package, so it installs next to debug.
+        create("benchmark") {
+            initWith(getByName("release"))
+            ndk { abiFilters += listOf("arm64-v8a") }
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".bench"
+            versionNameSuffix = "-bench"
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

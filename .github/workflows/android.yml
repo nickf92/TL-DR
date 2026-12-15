@@ -14,6 +14,8 @@ jobs:
     outputs:
       apk-name: ${{ steps.apk.outputs.name }}
       apk-url: ${{ steps.upload.outputs.artifact-url }}
+      bench-name: ${{ steps.apk.outputs.bench }}
+      bench-url: ${{ steps.upload-bench.outputs.artifact-url }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -28,9 +30,9 @@ jobs:
         uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
 
       - name: Verify debug and release builds
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease assembleBenchmark
 
-      - name: Name the debug APK
+      - name: Name the debug and benchmark APKs
         id: apk
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -40,12 +42,35 @@ jobs:
           name="tldl-debug-${source:-main}-${SHA::7}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          bench="tldl-bench-${source:-main}-${SHA::7}.apk"
+          cp app/build/outputs/apk/benchmark/app-benchmark.apk "$bench"
+          echo "bench=$bench" >> "$GITHUB_OUTPUT"
+
+      - name: Report APK sizes
+        run: |
+          {
+            echo "### Dimensioni APK"
+            echo "| APK | MB |"
+            echo "|---|---|"
+            for f in app/build/outputs/apk/*/*.apk; do
+              size=$(stat -c %s "$f")
+              echo "| $(basename "$f") | $(awk -v b="$size" 'BEGIN { printf "%.1f", b / 1048576 }') |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the debug APK
         id: upload
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.apk.outputs.name }}
+          archive: false
+          retention-days: 14
+
+      - name: Upload the benchmark APK
+        id: upload-bench
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.bench }}
           archive: false
           retention-days: 14
 
@@ -62,6 +87,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       APK_NAME: ${{ needs.verify.outputs.apk-name }}
       APK_URL: ${{ needs.verify.outputs.apk-url }}
+      BENCH_NAME: ${{ needs.verify.outputs.bench-name }}
+      BENCH_URL: ${{ needs.verify.outputs.bench-url }}
     steps:
       - name: Comment the download link on the pull request
         if: github.event_name == 'pull_request'
@@ -72,8 +99,9 @@ jobs:
           marker='<!-- debug-apk -->'
           body="$marker
           📱 **APK di debug** per ${SHA::7}: [$APK_NAME]($APK_URL)
+          ⏱️ **APK benchmark** (release firmata con la chiave di debug, si installa accanto): [$BENCH_NAME]($BENCH_URL)
 
-          Apri il link dal telefono con l'account GitHub collegato: scarica direttamente l'APK (niente zip). Scade dopo 14 giorni."
+          Apri il link dal telefono con l'account GitHub collegato: scarica direttamente gli APK (niente zip). Scadono dopo 14 giorni."
           id=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100" \
             --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
           if [ -n "$id" ]; then
@@ -88,13 +116,20 @@ jobs:
         with:
           name: ${{ needs.verify.outputs.apk-name }}
 
+      - name: Download the benchmark APK
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.verify.outputs.bench-name }}
+
       - name: Publish the debug APK of main as the debug-main pre-release
         if: github.event_name == 'push'
         run: |
           cp "$APK_NAME" tldl-debug.apk
+          cp "$BENCH_NAME" tldl-bench.apk
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug-main" -f sha="$GITHUB_SHA" -F force=true \
             || gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/debug-main -f sha="$GITHUB_SHA"
-          notes="APK di debug dell'ultimo commit di main (${GITHUB_SHA::7}). Si aggiorna a ogni push."
+          notes="APK di debug e benchmark (release firmata con la chiave di debug) dell'ultimo commit di main (${GITHUB_SHA::7}). Si aggiornano a ogni push."
           gh release edit debug-main --notes "$notes" \
             || gh release create debug-main --prerelease --title "Debug main" --notes "$notes"
-          gh release upload debug-main tldl-debug.apk --clobber
+          gh release upload debug-main tldl-debug.apk tldl-bench.apk --clobber
