@@ -48,6 +48,8 @@ data class SheetPlayback(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TranscriptionBottomSheet(
+    /** Where the audio comes from, such as "Vocale da WhatsApp": see [sheetTitle]. */
+    title: String,
     uiState: SheetUiState,
     playback: SheetPlayback,
     onCopyClick: (String) -> Unit,
@@ -104,6 +106,7 @@ fun TranscriptionBottomSheet(
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         TranscriptionSheetContent(
+            title = title,
             uiState = uiState,
             playback = playback,
             onCopyClick = onCopyClick,
@@ -121,6 +124,7 @@ fun TranscriptionBottomSheet(
 /** What the sheet holds below its handle: a screen for each [SheetUiState]. */
 @Composable
 fun TranscriptionSheetContent(
+    title: String,
     uiState: SheetUiState,
     playback: SheetPlayback,
     onCopyClick: (String) -> Unit,
@@ -145,10 +149,17 @@ fun TranscriptionSheetContent(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "TL;DL Trascrizione Vocale",
-                style = MaterialTheme.typography.titleLarge
-            )
+            // Which voice message this is: the app it came from and, once known, its length.
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(text = title, style = MaterialTheme.typography.titleLarge)
+                if (playback.durationMs > 0) {
+                    Text(
+                        text = formatPlaybackTime(playback.durationMs),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -313,8 +324,8 @@ private fun ProgressScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        OutlinedButton(onClick = onCancelClick) {
-            Text("Annulla", color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onCancelClick) {
+            Text("Annulla")
         }
     }
 }
@@ -441,10 +452,15 @@ private fun PlayerRow(
         val shownPositionMs = dragFraction?.let { seekPositionMs(it, playback.durationMs) } ?: playback.positionMs
         Text(
             text = "${formatPlaybackTime(shownPositionMs)} / ${formatPlaybackTime(playback.durationMs)}",
-            style = MaterialTheme.typography.labelSmall
+            // Fixed-width digits: the text does not jitter while the audio plays.
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
         )
     }
 }
+
+/** The sheet's title: the app that shared the audio, when known. */
+internal fun sheetTitle(sourceApp: String?): String =
+    sourceApp?.takeIf { it.isNotBlank() }?.let { "Vocale da $it" } ?: "Vocale"
 
 /** Share of the audio already played, in 0..1. */
 internal fun playbackFraction(positionMs: Long, durationMs: Long): Float =
@@ -469,6 +485,7 @@ private fun SheetPreview(uiState: SheetUiState, playback: SheetPlayback = PREVIE
     TLDLTheme(dynamicColor = false) {
         Surface {
             TranscriptionSheetContent(
+                title = sheetTitle("WhatsApp"),
                 uiState = uiState,
                 playback = playback,
                 onCopyClick = {}, onShareClick = {}, onClose = {}, onCancelClick = {},
