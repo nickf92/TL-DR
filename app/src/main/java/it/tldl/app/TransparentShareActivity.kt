@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +23,9 @@ import it.tldl.app.core.service.TranscriptionState
 import it.tldl.app.core.session.TranscriptionSession
 import it.tldl.app.core.session.TranscriptionSessions
 import it.tldl.app.ui.TranscriptionBottomSheet
+import it.tldl.app.ui.batchLabel
+import it.tldl.app.ui.batchSummary
+import it.tldl.app.ui.unfinished
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,57 +33,64 @@ import kotlinx.coroutines.flow.StateFlow
 class TransparentShareActivity : ComponentActivity() {
 
     companion object {
-        private const val KEY_REQUEST_ID = "request_id"
+        private const val KEY_REQUEST_IDS = "request_ids"
+        private const val KEY_SELECTED = "selected"
     }
 
     private lateinit var session: TranscriptionSession
-    /** The transcription this sheet shows: the only one whose state and audio it reads. */
-    private var requestId: Long? = null
+    /** The transcriptions this sheet owns, one per shared voice note, in queue order. */
+    private var requestIds: List<Long> = emptyList()
+    /** Which of [requestIds] the sheet shows. */
+    private val selected = mutableIntStateOf(0)
+    /** The transcription shown: the only one whose audio the player reads. */
+    private val requestId: Long? get() = requestIds.getOrNull(selected.intValue)
     private var activeMediaPlayer: android.media.MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val audioUri: Uri? = if (intent?.action == Intent.ACTION_SEND) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
-            }
-        } else if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.firstOrNull()
-            } else {
-                @Suppress("DEPRECATION")
-                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.firstOrNull()
-            }
-        } else null
+        val audioUris: List<Uri> = sharedAudioUris(intent)
 
         session = TranscriptionSessions.get(this)
-        // After a rotation, or reopened from the notification: the same transcription.
-        requestId = savedInstanceState?.takeIf { it.containsKey(KEY_REQUEST_ID) }?.getLong(KEY_REQUEST_ID)
-            ?: intent?.getLongExtra(TranscriptionService.EXTRA_REQUEST_ID, -1L)?.takeIf { it >= 0 }
+        // After a rotation, or reopened from the notification: the same transcriptions.
+        val restored = savedInstanceState?.getLongArray(KEY_REQUEST_IDS)?.toList()
+            ?: listOfNotNull(intent?.getLongExtra(TranscriptionService.EXTRA_REQUEST_ID, -1L)?.takeIf { it >= 0 })
+        // The process was restarted: the transcriptions it ran are gone.
+        requestIds = restored.filter { session.observe(it) != null }
+        val lost = restored.isNotEmpty() && requestIds.isEmpty()
+        selected.intValue = savedInstanceState?.getInt(KEY_SELECTED) ?: 0
 
-        if (savedInstanceState == null && requestId == null && audioUri != null) {
-            requestId = submit(audioUri)
+        if (savedInstanceState == null && requestIds.isEmpty() && audioUris.isNotEmpty()) {
+            // Submitted in order: the session transcribes them one after the other.
+            val source = sharingAppName()
+            requestIds = audioUris.map { submit(it, source) }
         }
+        selected.intValue = selected.intValue.coerceIn(0, (requestIds.size - 1).coerceAtLeast(0))
 
-        val requestState: StateFlow<TranscriptionState> = requestId?.let { session.observe(it) }
-            ?: MutableStateFlow(
-                TranscriptionState.Error(
-                    if (requestId == null) "Nessun file audio ricevuto"
-                    // The process was restarted: the transcription it ran is gone.
-                    else "Trascrizione non più disponibile"
-                )
+        val noRequest: StateFlow<TranscriptionState> = MutableStateFlow(
+            TranscriptionState.Error(
+                if (lost) "Trascrizione non più disponibile" else "Nessun file audio ricevuto"
             )
+        )
 
         setContent {
             it.tldl.app.ui.theme.TLDLTheme {
-                val state by requestState.collectAsState()
+                val index = selected.intValue
+                val shownId = requestIds.getOrNull(index)
+                val state by remember(shownId) { shownId?.let { session.observe(it) } ?: noRequest }.collectAsState()
+                // Every note of the batch, for the summary line.
+                val batchStates = requestIds.map { id -> (session.observe(id) ?: noRequest).collectAsState().value }
                 var isAudioPlaying by remember { mutableStateOf(false) }
                 var playbackPositionMs by remember { mutableLongStateOf(0L) }
                 var playbackDurationMs by remember { mutableLongStateOf(0L) }
+
+                // Another note shown: its own audio, from the start.
+                LaunchedEffect(shownId) {
+                    releasePlayer()
+                    isAudioPlaying = false
+                    playbackPositionMs = 0L
+                    playbackDurationMs = 0L
+                }
 
                 // Follows the player while it plays; once paused or finished, keeps the last position.
                 LaunchedEffect(isAudioPlaying) {
@@ -115,7 +126,7 @@ class TransparentShareActivity : ComponentActivity() {
                 val isAudioAvailable = requestId?.let { id -> session.audioOf(id) } != null
 
                 // Open the audio as soon as it is there: the slider shows its length before Play.
-                LaunchedEffect(isAudioAvailable) {
+                LaunchedEffect(isAudioAvailable, shownId) {
                     if (isAudioAvailable) {
                         preparedPlayer { isAudioPlaying = false }?.let { player ->
                             playbackDurationMs = player.duration.toLong()
@@ -179,8 +190,18 @@ class TransparentShareActivity : ComponentActivity() {
                     },
                     onCancelClick = {
                         requestId?.let { session.cancel(it) }
+                        // With other notes still running, stay to show them.
+                        if (unfinished(requestIds) { session.observe(it)?.value ?: TranscriptionState.Cancelled }.isEmpty()) finish()
+                    },
+                    isQueued = state is TranscriptionState.Queued || state is TranscriptionState.Idle,
+                    batchLabel = batchLabel(index, requestIds.size),
+                    batchSummary = batchSummary(batchStates),
+                    onPreviousClick = if (index > 0) ({ selected.intValue = index - 1 }) else null,
+                    onNextClick = if (index < requestIds.size - 1) ({ selected.intValue = index + 1 }) else null,
+                    onCancelAllClick = if (requestIds.size > 1) ({
+                        unfinished(requestIds) { session.observe(it)?.value ?: TranscriptionState.Cancelled }.forEach { session.cancel(it) }
                         finish()
-                    }
+                    }) else null
                 )
             }
         }
@@ -238,19 +259,45 @@ class TransparentShareActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        requestId?.let { outState.putLong(KEY_REQUEST_ID, it) }
+        outState.putLongArray(KEY_REQUEST_IDS, requestIds.toLongArray())
+        outState.putInt(KEY_SELECTED, selected.intValue)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        releasePlayer()
+
+        // Closed for good (not a rotation): the session may delete the audio.
+        if (isFinishing) requestIds.forEach { session.release(it) }
+    }
+
+    private fun releasePlayer() {
         try {
             activeMediaPlayer?.stop()
             activeMediaPlayer?.release()
         } catch (e: Exception) {}
         activeMediaPlayer = null
+    }
 
-        // Closed for good (not a rotation): the session may delete the audio.
-        if (isFinishing) requestId?.let { session.release(it) }
+    /** Every audio file of a share, one or several, in the order they were shared. */
+    private fun sharedAudioUris(intent: Intent?): List<Uri> = when (intent?.action) {
+        Intent.ACTION_SEND -> listOfNotNull(
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+            }
+        )
+        Intent.ACTION_SEND_MULTIPLE -> (
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+        ).orEmpty().filterNotNull().distinct()
+        else -> emptyList()
     }
 
     /** The app that shared the audio, when Android tells it, for the notification title. */
@@ -266,10 +313,10 @@ class TransparentShareActivity : ComponentActivity() {
     }
 
     /** Queues the shared audio in the session and keeps the process in the foreground for it. */
-    private fun submit(uri: Uri): Long {
+    private fun submit(uri: Uri, source: String?): Long {
         val appContext = applicationContext
         val resolver = contentResolver
-        val id = session.submit(source = sharingAppName()) {
+        val id = session.submit(source = source) {
             val target = SharedAudioImporter.cacheFileFor(appContext.cacheDir, resolver.getType(uri))
             SharedAudioImporter.import(resolver, uri, target)
         }
