@@ -10,6 +10,12 @@ class ModelManager(private val context: Context) {
 
     init {
         if (!modelsDir.exists()) modelsDir.mkdirs()
+        // Free the space taken by text-cleaning models that are no longer offered.
+        RETIRED_MODEL_IDS.forEach { File(modelsDir, it).deleteRecursively() }
+    }
+
+    private companion object {
+        val RETIRED_MODEL_IDS = listOf("punct-onnx", "smollm-onnx")
     }
 
     fun getAvailableModels(): List<ModelInfo> {
@@ -35,28 +41,6 @@ class ModelManager(private val context: Context) {
                 type = ModelType.WHISPER,
                 downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/",
                 requiredFiles = listOf("small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt")
-            ),
-
-            // --- PULIZIA TESTO & PUNTEGGIATURA ---
-            ModelInfo(
-                id = "punct-onnx",
-                name = "ONNX Punctuation (Ripristino Punteggiatura IA)",
-                ramRequiredMb = 100,
-                sizeMb = 16,
-                category = ModelCategory.TEXT_CLEANING,
-                type = ModelType.PUNCTUATION_ONNX,
-                downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12/resolve/main/",
-                requiredFiles = listOf("model.onnx")
-            ),
-            ModelInfo(
-                id = "smollm-onnx",
-                name = "SmolLM2-135M (Mini LLM Locale Riscrittura Testo)",
-                ramRequiredMb = 300,
-                sizeMb = 135,
-                category = ModelCategory.TEXT_CLEANING,
-                type = ModelType.SMOLLM_ONNX,
-                downloadUrl = "https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX/resolve/main/",
-                requiredFiles = listOf("onnx/model_quantized.onnx", "tokenizer.json")
             )
         )
     }
@@ -98,22 +82,13 @@ class ModelManager(private val context: Context) {
     }
 
     fun getSelectedTextCleanerId(): String {
-        return prefs.getString("selected_text_cleaner_id", "rules") ?: "rules"
+        val id = prefs.getString("selected_text_cleaner_id", "rules") ?: "rules"
+        // Cleaners that were removed from the catalog fall back to the rule-based engine.
+        return if (getAvailableModels().any { it.id == id }) id else "rules"
     }
 
     fun setSelectedTextCleanerId(cleanerId: String) {
         prefs.edit().putString("selected_text_cleaner_id", cleanerId).apply()
-    }
-
-    fun getCustomCleanerPrompt(): String {
-        return prefs.getString(
-            "custom_cleaner_prompt",
-            "Correggi la punteggiatura, gli errori di sintassi e rimuovi gli intercalari dal seguente testo in italiano senza modificarne il significato."
-        ) ?: "Correggi la punteggiatura, gli errori di sintassi e rimuovi gli intercalari dal seguente testo in italiano senza modificarne il significato."
-    }
-
-    fun setCustomCleanerPrompt(prompt: String) {
-        prefs.edit().putString("custom_cleaner_prompt", prompt).apply()
     }
 
     fun deleteModel(modelId: String): Boolean {

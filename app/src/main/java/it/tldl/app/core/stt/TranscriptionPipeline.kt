@@ -9,7 +9,7 @@ class TranscriptionPipeline(
     private val audioProcessor: AudioProcessor = AudioProcessor(),
     private val sttEngine: SpeechToTextEngine = SherpaOnnxEngine(),
     private val modelManager: ModelManager,
-    private val textCleaner: TextCleanerEngine = LocalTextCleaner(modelManager),
+    private val textCleaner: TextCleanerEngine = LocalTextCleaner(),
     private val historyRepository: HistoryRepository? = null
 ) {
 
