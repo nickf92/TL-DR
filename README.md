@@ -83,6 +83,15 @@ cd TL-DL
 L'APK compilato sarà disponibile nella directory:
 `app/build/outputs/apk/debug/app-debug.apk`
 
+### APK di debug dalla CI
+
+Ogni build della CI produce un APK di debug installabile senza PC:
+
+- **Pull request:** la CI commenta la PR con il link diretto all'APK (`tldl-debug-pr<N>-<sha>.apk`). Serve essere loggati su GitHub; il link scade dopo 14 giorni.
+- **main:** l'ultimo APK è sempre su [`releases/download/debug-main/tldl-debug.apk`](https://github.com/nickf92/TL-DR/releases/download/debug-main/tldl-debug.apk), nella pre-release *Debug main*.
+
+Tutti gli APK di debug, anche quelli compilati in locale, sono firmati con `app/debug.keystore`, quindi ogni nuova versione si installa sopra la precedente senza disinstallare.
+
 ---
 
 ## 📖 Documentazione Tecnica e Guida allo Sviluppo
