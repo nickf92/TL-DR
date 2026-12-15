@@ -30,7 +30,8 @@ object DatabaseProvider {
             "tldl_encrypted.db"
         )
         .openHelperFactory(factory)
-        .fallbackToDestructiveMigration(true)
+        // No destructive fallback: a schema change without a migration fails loudly
+        // instead of silently wiping the user's encrypted history.
         .build()
     }
 
