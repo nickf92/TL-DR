@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -48,7 +50,18 @@ fun TranscriptionBottomSheet(
     onPlayAudioClick: () -> Unit = {},
     /** Moves the playback to the given position, in ms. */
     onSeekAudio: (Long) -> Unit = {},
-    onOpenApp: () -> Unit = {}
+    onOpenApp: () -> Unit = {},
+    /** Waiting for the voice notes before it: no progress yet. */
+    isQueued: Boolean = false,
+    /** "Vocale 2 di 5" when several notes were shared, else null. */
+    batchLabel: String? = null,
+    /** Where the whole batch is, such as "2 completati · 3 in coda". */
+    batchSummary: String? = null,
+    /** Shows the previous or next note of the batch; null at either end. */
+    onPreviousClick: (() -> Unit)? = null,
+    onNextClick: (() -> Unit)? = null,
+    /** Stops every unfinished note of the batch; null for a single note. */
+    onCancelAllClick: (() -> Unit)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -137,6 +150,27 @@ fun TranscriptionBottomSheet(
                     style = MaterialTheme.typography.titleLarge
                 )
 
+                // Several voice notes shared at once: which one this is, and the others.
+                if (batchLabel != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onPreviousClick?.invoke() }, enabled = onPreviousClick != null) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Vocale precedente")
+                        }
+                        Text(text = batchLabel, style = MaterialTheme.typography.titleSmall)
+                        IconButton(onClick = { onNextClick?.invoke() }, enabled = onNextClick != null) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Vocale successivo")
+                        }
+                    }
+                    if (batchSummary != null) {
+                        Text(
+                            text = batchSummary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 AnimatedContent(
@@ -184,12 +218,20 @@ fun TranscriptionBottomSheet(
                             Spacer(modifier = Modifier.height(8.dp))
                             val timerFormatted = String.format(java.util.Locale.getDefault(), "%02d:%02d", elapsedTimeSeconds / 60, elapsedTimeSeconds % 60)
                             Text(
-                                text = "Elaborazione in corso ($progressPercent%) • $timerFormatted",
+                                text = if (isQueued) "In coda: aspetta i vocali prima di questo"
+                                else "Elaborazione in corso ($progressPercent%) • $timerFormatted",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Spacer(modifier = Modifier.height(16.dp))
-                            OutlinedButton(onClick = onCancelClick) {
-                                Text("Annulla", color = MaterialTheme.colorScheme.error)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OutlinedButton(onClick = onCancelClick) {
+                                    Text("Annulla", color = MaterialTheme.colorScheme.error)
+                                }
+                                if (onCancelAllClick != null) {
+                                    OutlinedButton(onClick = onCancelAllClick) {
+                                        Text("Annulla tutti", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
                             }
                         }
                     } else {
