@@ -3,6 +3,7 @@ package it.tldl.app.core.stt
 import it.tldl.app.core.audio.AudioProcessor
 import it.tldl.app.core.database.HistoryRepository
 import it.tldl.app.core.service.TranscriptionState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -23,10 +24,14 @@ class TranscriptionPipeline(
         audioFile: File,
         onProgress: (TranscriptionState) -> Unit
     ): String {
+        // A cancel is observed between stages and between the chunks of the STT engine,
+        // without waiting for the whole file.
+        val job = currentCoroutineContext()[Job]
         try {
             onProgress(TranscriptionState.Decoding)
 
             val pcmData = audioProcessor.processAudioFile(audioFile)
+            job?.ensureActive()
 
             onProgress(TranscriptionState.Transcribing(5, "Caricamento modello in RAM..."))
 
@@ -39,9 +44,12 @@ class TranscriptionPipeline(
             onProgress(TranscriptionState.Transcribing(10, "Caricamento ${model.name} in RAM..."))
             val language = modelManager.getTranscriptionLanguage()
             sttEngine.initialize(modelPath, language, model.type)
+            job?.ensureActive()
             onProgress(TranscriptionState.Transcribing(20, "Modello pronto in RAM. Avvio trascrizione..."))
 
             val rawResult = sttEngine.transcribeStream(pcmData) { progress, partial ->
+                // Thrown out of the engine's chunk loop, which releases its native stream first.
+                job?.ensureActive()
                 onProgress(TranscriptionState.Transcribing(progress, partial))
             }
 
