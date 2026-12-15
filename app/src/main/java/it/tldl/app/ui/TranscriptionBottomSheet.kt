@@ -226,8 +226,8 @@ fun TranscriptionBottomSheet(
                                 }
                             }
 
-                            // Where the playback is: shown while playing and while paused midway.
-                            if (isAudioAvailable && (isPlayingAudio || playbackPositionMs > 0)) {
+                            // Where the playback is, and where to jump: shown whenever the audio is there.
+                            if (isAudioAvailable) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
