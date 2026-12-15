@@ -10,8 +10,8 @@ Per compilare ed eseguire TL;DL sul tuo sistema locale sono necessari:
 
 * **Android Studio:** Ladybug (2024.2.1) o versione più recente.
 * **JDK:** Java Development Kit version 17 (configurato come Gradle JDK).
-* **Android SDK:** API Level 36 come Target/Compile SDK, API 26 (Android 8.0) come Min SDK.
-* **NDK e CMake non servono:** `sherpa-onnx`, `FFmpegKit` e SQLCipher arrivano come librerie precompilate.
+* **Android SDK:** Compile SDK 37.1, Target SDK 36, API 26 (Android 8.0) come Min SDK.
+* **NDK e CMake non servono:** `sherpa-onnx` e SQLCipher arrivano come librerie precompilate.
 
 ### Procedura di Clonazione e Setup
 
@@ -40,7 +40,7 @@ it.tldl.app/
 ├── MainActivity.kt               # Entrypoint UI principale dell'applicazione
 ├── TransparentShareActivity.kt   # Activity trasparente attivata dallo Share Intent
 ├── core/
-│   ├── audio/                    # Pipeline decodifica audio (MediaCodec, FFmpegKit fallback)
+│   ├── audio/                    # Pipeline decodifica audio (MediaCodec, in streaming)
 │   ├── database/                 # Persistenza cifrata (Room, SQLCipher, KeyStore)
 │   ├── service/                  # ForegroundService per elaborazione in background
 │   └── stt/                      # Motore STT (sherpa-onnx JNI, RamCalculator, Tokenizer)
@@ -55,7 +55,7 @@ it.tldl.app/
 1. **Simplicità & Surgical Changes:** Nessun grado di astrazione prematuro per codice a singolo uso.
 2. **Strategy Pattern per STT e Decodifica Audio:**
    - `SpeechToTextEngine`: Interfaccia Kotlin base per motori STT.
-   - `AudioDecoder`: Interfaccia Kotlin per decodificatori audio (`MediaCodecAudioDecoder`, `FFmpegAudioDecoder`).
+   - `AudioDecoder`: Interfaccia Kotlin per decodificatori audio (`MediaCodecAudioDecoder`).
 3. **Single-Model RAM Constraint:**
    - Un solo modello STT caricato in memoria nativa C++/JNI alla volta.
    - È obbligatorio chiamare `release()` / `destroy()` sul motore precedente prima di caricare un nuovo modello per prevenire Out-Of-Memory (OOM).
@@ -68,7 +68,7 @@ Il progetto adotta un approccio **Test-Driven Development (TDD)** per garantire 
 
 ### Organizzazione dei Test (`app/src/test/java/it/tldl/app/`)
 
-- **`AudioProcessorTest.kt`**: Verifica la logica di fallback tra decodificatore hardware `MediaCodec` e `FFmpegKit`.
+- **`AudioProcessorTest.kt`**: Verifica la scelta del decoder, l'errore "Formato audio non supportato" e che l'annullamento non faccia partire un altro decoder.
 - **`MediaCodecAudioDecoderTest.kt`**: Test di estrazione e conversion PCM mono @ 16kHz.
 - **`RamCalculatorTest.kt`**: Verifica l'algoritmo di raccomandazione del modello e assegnazione dei badge visivi verdi in base alla RAM libera.
 - **`TranscriptionServiceTest.kt`**: Test del ciclo di vita del Foreground Service e notifica.

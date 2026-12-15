@@ -182,7 +182,7 @@ fun TranscriptionBottomSheet(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            val timerFormatted = String.format(java.util.Locale.getDefault(), "%02d:%02d", elapsedTimeSeconds / 60, elapsedTimeSeconds % 60)
+                            val timerFormatted = String.format(java.util.Locale.ROOT, "%02d:%02d", elapsedTimeSeconds / 60, elapsedTimeSeconds % 60)
                             Text(
                                 text = "Elaborazione in corso ($progressPercent%) • $timerFormatted",
                                 style = MaterialTheme.typography.bodyMedium

@@ -32,6 +32,24 @@ jobs:
       - name: Verify debug and release builds
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease assembleBenchmark
 
+      - name: Check 16 KB page alignment of the native libraries
+        run: |
+          apk=$(find app/build/outputs/apk/release -name '*.apk' | head -1)
+          dir=$(mktemp -d)
+          unzip -q "$apk" 'lib/*' -d "$dir"
+          bad=0
+          for so in $(find "$dir/lib" -name '*.so' | sort); do
+            min=$(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}' | while read a; do echo $((a)); done | sort -n | head -1)
+            name="${so#$dir/lib/}"
+            if [ "$min" -lt 16384 ]; then
+              echo "::error::$name: segmenti LOAD allineati a $min byte, servono 16 KB (#125)"
+              bad=1
+            else
+              echo "ok $name ($min)"
+            fi
+          done
+          exit $bad
+
       - name: Check that the Room schemas are committed
         if: always()
         run: |

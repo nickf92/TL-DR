@@ -12,7 +12,11 @@ ksp {
 
 android {
     namespace = "it.tldl.app"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "it.tldl.app"
@@ -44,7 +48,7 @@ android {
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
         release {
-            // 64-bit ARM phones only: the native libraries (sherpa-onnx, FFmpeg) ship once instead of three times.
+            // 64-bit ARM phones only: the native libraries (sherpa-onnx, SQLCipher) ship once instead of three times.
             ndk { abiFilters += listOf("arm64-v8a") }
             isMinifyEnabled = true
             proguardFiles(
@@ -106,8 +110,6 @@ dependencies {
     // Native Libraries
     // The GitHub release holds the AAR alone, with no POM: ask for it by extension.
     implementation("com.github.k2-fsa:sherpa-onnx:${libs.versions.sherpa.onnx.get()}@aar")
-    implementation(libs.ffmpeg.kit.audio)
-    implementation(libs.smart.exception)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.okhttp)
 

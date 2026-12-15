@@ -130,4 +130,23 @@ class AudioProcessorTest {
         assertTrue(!fallbackCalled)
         tempFile.delete()
     }
+
+    @Test
+    fun withoutFallbackThePrimaryTriesAnyFileAndNamesTheFormatError() = runTest {
+        var tried = false
+        val primary = object : AudioDecoder {
+            override fun canDecode(file: File) = false // unknown extension
+            override suspend fun decodeToPcm(file: File): ShortArray {
+                tried = true
+                throw IllegalStateException("contenitore sconosciuto")
+            }
+        }
+        val tempFile = File.createTempFile("test_voice_unknown", ".audio")
+
+        val error = runCatching { AudioEngine(primary).decodeToPcm(tempFile) }.exceptionOrNull()
+
+        assertTrue(tried)
+        assertEquals("Formato audio non supportato: contenitore sconosciuto", error?.message)
+        tempFile.delete()
+    }
 }

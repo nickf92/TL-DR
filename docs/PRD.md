@@ -13,9 +13,9 @@ Il progetto si fonda su tre pilastri:
 ## 2. Stack Tecnologico (MVP Android)
 * **Linguaggio App:** Kotlin (Native Android).
 * **Interfaccia Utente:** Jetpack Compose (MVVM).
-* **Librerie native:** precompilate (AAR di `sherpa-onnx`, FFmpegKit, SQLCipher); il progetto non ha codice C/C++ proprio.
+* **Librerie native:** precompilate (AAR di `sherpa-onnx`, SQLCipher); il progetto non ha codice C/C++ proprio.
 * **Motore di Inferenza Base:** `sherpa-onnx` (permette di eseguire molteplici architetture con un'unica libreria; oggi l'app usa Whisper e Parakeet).
-* **Conversione Audio:** `Android MediaCodec` nativo come prima scelta (hardware-accelerated, APK leggero) con fallback a `FFmpegKit` (versione audio-only) per formati/container non riconosciuti nativamente.
+* **Conversione Audio:** `Android MediaCodec` nativo (hardware-accelerated, APK leggero), che copre tutti i formati dei vocali. FFmpegKit è stato rimosso (#141).
 
 ## 3. Gestione Modelli AI
 * **Hosting:** I modelli verranno ospitati su un repository pubblico di **Hugging Face** gestito dal creatore dell'app.
