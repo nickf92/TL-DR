@@ -195,6 +195,34 @@ fun SettingsScreen(
     val isHistoryOptIn by viewModel.isHistoryOptInEnabled.collectAsState()
     val transcriptionLanguage by viewModel.transcriptionLanguage.collectAsState()
     val context = LocalContext.current
+    var showDisableHistoryDialog by remember { mutableStateOf(false) }
+
+    // Turning the history off with transcriptions saved: the user decides what happens to them.
+    if (showDisableHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisableHistoryDialog = false },
+            title = { Text("Disattivare la cronologia?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Sul telefono ci sono trascrizioni salvate e cifrate. Puoi eliminarle per sempre, insieme alla loro chiave, oppure conservarle nascoste: torneranno visibili se riattivi la cronologia.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.disableHistory(deleteSaved = true)
+                        showDisableHistoryDialog = false
+                        Toast.makeText(context, "Cronologia salvata eliminata", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Elimina cronologia salvata") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    viewModel.disableHistory(deleteSaved = false)
+                    showDisableHistoryDialog = false
+                }) { Text("Conserva (nascosta)") }
+            }
+        )
+    }
 
     val onDownload = remember(viewModel) { { info: ModelInfo -> viewModel.downloadModel(info) } }
     val onSelectSTT = remember(viewModel) { { id: String -> viewModel.selectModel(id) } }
@@ -416,7 +444,10 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .toggleable(
                                 value = isHistoryOptIn,
-                                onValueChange = { viewModel.toggleHistoryOptIn(it) },
+                                onValueChange = { enabled ->
+                                    if (!enabled && viewModel.hasSavedHistory()) showDisableHistoryDialog = true
+                                    else viewModel.toggleHistoryOptIn(enabled)
+                                },
                                 role = Role.Switch
                             )
                             .padding(16.dp),
