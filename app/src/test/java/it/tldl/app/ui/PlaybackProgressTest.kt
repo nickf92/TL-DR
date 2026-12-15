@@ -27,4 +27,18 @@ class PlaybackProgressTest {
         assertEquals("12:00", formatPlaybackTime(720_000))
         assertEquals("0:00", formatPlaybackTime(-5))
     }
+
+    @Test
+    fun `the slider moves the playback to the same fraction of the audio`() {
+        assertEquals(0L, seekPositionMs(0f, 60_000))
+        assertEquals(15_000L, seekPositionMs(0.25f, 60_000))
+        assertEquals(60_000L, seekPositionMs(1f, 60_000))
+    }
+
+    @Test
+    fun `the slider never seeks outside the audio`() {
+        assertEquals(0L, seekPositionMs(-0.5f, 60_000))
+        assertEquals(60_000L, seekPositionMs(1.5f, 60_000))
+        assertEquals(0L, seekPositionMs(0.5f, 0))
+    }
 }
