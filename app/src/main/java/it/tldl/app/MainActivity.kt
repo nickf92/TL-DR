@@ -32,9 +32,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -52,11 +51,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import it.tldl.app.core.database.HistoryAvailability
 import it.tldl.app.core.database.TranscriptionEntity
 import it.tldl.app.core.stt.ModelInfo
 import it.tldl.app.core.stt.TRANSCRIPTION_LANGUAGES
+import it.tldl.app.ui.EmptyHistory
+import it.tldl.app.ui.HistoryItemCard
+import it.tldl.app.ui.HistoryOffRow
+import it.tldl.app.ui.HistoryProblemCard
+import it.tldl.app.ui.HomeNotice
 import it.tldl.app.ui.ModelItemState
+import it.tldl.app.ui.WelcomeCard
+import it.tldl.app.ui.homeNotice
+import it.tldl.app.ui.visibleHistory
 import it.tldl.app.ui.SettingsViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -126,10 +132,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean = false) {
     var isSettingsOpen by remember { mutableStateOf(openSettings) }
-    val transcriptionModels by viewModel.transcriptionModels.collectAsState()
-    val activeModelName = remember(transcriptionModels) {
-        transcriptionModels.find { it.isSelected }?.info?.name
-    }
+    val historyItems by viewModel.historyItems.collectAsState()
+    var isMenuOpen by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     BackHandler(enabled = isSettingsOpen) {
         isSettingsOpen = false
@@ -144,20 +150,7 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { 
-                        Column {
-                            Text(
-                                text = "TL;DL - Cronologia",
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (activeModelName != null) "Modello attivo: $activeModelName" else "Nessun modello attivo",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (activeModelName != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    },
+                    title = { Text("TL;DL") },
                     actions = {
                         IconButton(onClick = { isSettingsOpen = true }) {
                             Icon(
@@ -165,9 +158,26 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
                                 contentDescription = "Impostazioni"
                             )
                         }
+                        if (historyItems.isNotEmpty()) {
+                            Box {
+                                IconButton(onClick = { isMenuOpen = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "Altre azioni")
+                                }
+                                DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Elimina tutto") },
+                                        onClick = {
+                                            isMenuOpen = false
+                                            showClearHistoryDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 )
-            }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { padding ->
             Box(
                 modifier = Modifier
@@ -176,6 +186,9 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
             ) {
                 HistoryScreen(
                     viewModel = viewModel,
+                    snackbarHostState = snackbarHostState,
+                    showClearHistoryDialog = showClearHistoryDialog,
+                    onClearHistoryDialogClosed = { showClearHistoryDialog = false },
                     onNavigateToSettings = { isSettingsOpen = true }
                 )
             }
@@ -686,6 +699,10 @@ fun ModelItem(
 @Composable
 fun HistoryScreen(
     viewModel: SettingsViewModel,
+    snackbarHostState: SnackbarHostState,
+    /** Asked from the top bar's menu: confirm before deleting every transcription. */
+    showClearHistoryDialog: Boolean,
+    onClearHistoryDialogClosed: () -> Unit,
     onNavigateToSettings: () -> Unit = {}
 ) {
     val historyItems by viewModel.historyItems.collectAsState()
@@ -695,15 +712,36 @@ fun HistoryScreen(
     var showResetHistoryDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedDetailItem by remember { mutableStateOf<TranscriptionEntity?>(null) }
-    var showClearHistoryDialog by remember { mutableStateOf(false) }
-    var itemToDelete by remember { mutableStateOf<TranscriptionEntity?>(null) }
+    // Deleted from the list but still undoable from the snackbar.
+    var pendingDeletes by remember { mutableStateOf(emptySet<Long>()) }
+    val coroutineScope = rememberCoroutineScope()
+    val nowMs = remember(historyItems) { System.currentTimeMillis() }
 
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val filteredItems = remember(historyItems, searchQuery) {
-        if (searchQuery.isBlank()) historyItems
-        else historyItems.filter { it.transcribedText.contains(searchQuery, ignoreCase = true) || it.fileName.contains(searchQuery, ignoreCase = true) }
+    val filteredItems = remember(historyItems, searchQuery, pendingDeletes) {
+        visibleHistory(historyItems, searchQuery, pendingDeletes)
+    }
+    val notice = homeNotice(hasActiveSTTModel, isHistoryOptIn, historyAvailability)
+
+    /** Hides [item] at once and deletes it when the snackbar goes without an undo. */
+    fun deleteWithUndo(item: TranscriptionEntity) {
+        pendingDeletes = pendingDeletes + item.id
+        coroutineScope.launch {
+            var undone = false
+            try {
+                undone = snackbarHostState.showSnackbar(
+                    message = "Trascrizione eliminata",
+                    actionLabel = "Annulla",
+                    duration = SnackbarDuration.Short
+                ) == SnackbarResult.ActionPerformed
+            } finally {
+                // Also when the screen goes away first: no undo was asked for.
+                if (undone) pendingDeletes = pendingDeletes - item.id
+                else viewModel.deleteHistoryItem(item.id)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -736,7 +774,7 @@ fun HistoryScreen(
 
     if (showClearHistoryDialog) {
         AlertDialog(
-            onDismissRequest = { showClearHistoryDialog = false },
+            onDismissRequest = onClearHistoryDialogClosed,
             icon = {
                 Icon(
                     Icons.Default.Warning,
@@ -755,7 +793,7 @@ fun HistoryScreen(
                 Button(
                     onClick = {
                         viewModel.clearHistory()
-                        showClearHistoryDialog = false
+                        onClearHistoryDialogClosed()
                         Toast.makeText(context, "Cronologia svuotata", Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -767,50 +805,7 @@ fun HistoryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Annulla")
-                }
-            }
-        )
-    }
-
-    itemToDelete?.let { item ->
-        AlertDialog(
-            onDismissRequest = { itemToDelete = null },
-            icon = {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = {
-                Text("Eliminare Trascrizione?", fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text("Sei sicuro di voler eliminare questa trascrizione in modo permanente?")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.deleteHistoryItem(item.id)
-                        if (selectedDetailItem?.id == item.id) {
-                            selectedDetailItem = null
-                        }
-                        itemToDelete = null
-                        Toast.makeText(context, "Trascrizione eliminata", Toast.LENGTH_SHORT).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text("Elimina")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { itemToDelete = null }) {
+                TextButton(onClick = onClearHistoryDialogClosed) {
                     Text("Annulla")
                 }
             }
@@ -978,109 +973,24 @@ fun HistoryScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        // BANNER MODELLO MANCANTE
-        if (!hasActiveSTTModel) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Configurazione Modello Richiesta",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Nessun modello IA di trascrizione vocale è attualmente attivo sul tuo dispositivo. Scarica e seleziona un modello nelle impostazioni per iniziare a trascrivere file audio.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = onNavigateToSettings,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onErrorContainer,
-                            contentColor = MaterialTheme.colorScheme.errorContainer
-                        )
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Configura Modelli Ora")
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
+        // One notice at a time, the most important: never a pile of banners.
+        when (notice) {
+            HomeNotice.NO_MODEL -> WelcomeCard(onChooseModel = onNavigateToSettings, modifier = Modifier.padding(bottom = 16.dp))
+            HomeNotice.HISTORY_UNREADABLE, HomeNotice.HISTORY_UNAVAILABLE -> HistoryProblemCard(
+                keyLost = notice == HomeNotice.HISTORY_UNREADABLE,
+                onReset = { showResetHistoryDialog = true },
+                onRetry = { viewModel.loadHistory() },
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+            HomeNotice.HISTORY_OFF -> HistoryOffRow(
+                onEnable = { viewModel.toggleHistoryOptIn(true) },
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            HomeNotice.NONE -> {}
         }
 
-        if (!isHistoryOptIn) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Salvataggio Cronologia Disattivato", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Per persistere le trascrizioni in modo permanente e sicuro sul tuo dispositivo (cifrato con SQLCipher), abilita l'opzione nelle impostazioni.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        // The saved history exists but cannot be read: not the same as an empty history.
-        if (isHistoryOptIn && historyAvailability != HistoryAvailability.AVAILABLE) {
-            val keyLost = historyAvailability == HistoryAvailability.KEY_LOST
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (keyLost) "Cronologia salvata non leggibile" else "Cronologia non disponibile",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (keyLost) "La chiave che protegge la cronologia non c'è più, per esempio dopo un ripristino o un trasferimento su un altro telefono. Le trascrizioni salvate non si possono decifrare. Finché non decidi, non viene cancellato nulla."
-                        else "Il sistema di chiavi del telefono non risponde in questo momento. Le trascrizioni salvate sono al sicuro: riprova tra poco. Quelle nuove restano solo in memoria finché la cronologia non torna disponibile.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    if (keyLost) {
-                        Button(onClick = { showResetHistoryDialog = true }) { Text("Ricomincia da zero") }
-                    } else {
-                        Button(onClick = { viewModel.loadHistory() }) { Text("Riprova") }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        // SEARCH BAR
-        OutlinedTextField(
+        // Searching needs something to search in.
+        if (historyItems.isNotEmpty()) OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             modifier = Modifier.fillMaxWidth(),
@@ -1109,78 +1019,17 @@ fun HistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 if (searchQuery.isNotBlank()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = "Nessun risultato trovato per '$searchQuery'",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                    }
-                } else {
-                    Card(
-                        modifier = Modifier.padding(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(56.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.History,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                text = "Nessuna trascrizione in cronologia",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Condividi un file audio o una nota vocale da WhatsApp, Telegram o dal Registratore Vocale verso l'app TL;DL per trascriverlo automaticamente.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Nessun risultato per \"$searchQuery\"",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (notice == HomeNotice.NONE || notice == HomeNotice.HISTORY_OFF) {
+                    // The other notices already say why the list is empty, or how to start.
+                    EmptyHistory()
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${filteredItems.size} trascrizioni salvate",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(onClick = { showClearHistoryDialog = true }) {
-                    Text("Cancella Tutto", color = MaterialTheme.colorScheme.error)
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
@@ -1191,6 +1040,7 @@ fun HistoryScreen(
                 ) { item ->
                     HistoryItemCard(
                         item = item,
+                        nowMs = nowMs,
                         onItemClick = { selectedDetailItem = it },
                         onCopyClick = { text ->
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1198,105 +1048,8 @@ fun HistoryScreen(
                             clipboard.setPrimaryClip(clip)
                             Toast.makeText(context, "Testo copiato!", Toast.LENGTH_SHORT).show()
                         },
-                        onDeleteClick = { id ->
-                            val entity = filteredItems.find { it.id == id }
-                            if (entity != null) itemToDelete = entity
-                        }
+                        onDeleteClick = { deleteWithUndo(it) }
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun HistoryItemCard(
-    item: TranscriptionEntity,
-    onItemClick: (TranscriptionEntity) -> Unit,
-    onCopyClick: (String) -> Unit,
-    onDeleteClick: (Long) -> Unit
-) {
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
-    val formattedDate = remember(item.timestampMs) { dateFormat.format(Date(item.timestampMs)) }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onItemClick(item) },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (item.durationSeconds > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        val minutes = item.durationSeconds / 60
-                        val seconds = item.durationSeconds % 60
-                        val durationStr = String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = "⏱ $durationStr",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                IconButton(onClick = { onDeleteClick(item.id) }) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Elimina trascrizione",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = item.transcribedText,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 4
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = { onCopyClick(item.transcribedText) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Copia")
-                }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = { onItemClick(item) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Apri")
                 }
             }
         }
