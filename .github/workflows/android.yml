@@ -32,6 +32,16 @@ jobs:
       - name: Verify debug and release builds
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease assembleBenchmark
 
+      - name: Check that the Room schemas are committed
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain app/schemas)" ]; then
+            echo "::error::Lo schema Room generato non è nel repository: committa app/schemas."
+            git status --porcelain app/schemas
+            for f in $(git ls-files --others --modified app/schemas); do echo "== $f"; cat "$f"; done
+            exit 1
+          fi
+
       - name: Name the debug and benchmark APKs
         id: apk
         env:
