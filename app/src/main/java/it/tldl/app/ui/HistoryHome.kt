@@ -120,7 +120,7 @@ fun HistoryItemCard(
                 )
                 if (hasText) {
                     IconButton(onClick = { onCopyClick(item.transcribedText) }) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "Copia testo", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = "Copia testo")
                     }
                 }
                 Box {

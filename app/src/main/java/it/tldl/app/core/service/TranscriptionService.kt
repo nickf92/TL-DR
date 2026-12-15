@@ -192,7 +192,7 @@ class TranscriptionService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(content.title)
             .setContentText(content.text)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(it.tldl.app.R.drawable.ic_stat_tldl)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
@@ -227,7 +227,7 @@ class TranscriptionService : Service() {
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             builder.setPublicVersion(
                 NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setSmallIcon(it.tldl.app.R.drawable.ic_stat_tldl)
                     .setContentTitle(if (content.title == TITLE_FAILED) TITLE_FAILED else TITLE_DONE)
                     .build()
             )

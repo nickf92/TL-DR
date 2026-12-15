@@ -41,4 +41,19 @@ class PlaybackProgressTest {
         assertEquals(60_000L, seekPositionMs(1.5f, 60_000))
         assertEquals(0L, seekPositionMs(0.5f, 0))
     }
+
+    @Test
+    fun `lengths are read aloud in words`() {
+        assertEquals("0 secondi", spokenDuration(0))
+        assertEquals("1 secondo", spokenDuration(1_000))
+        assertEquals("47 secondi", spokenDuration(47_900))
+        assertEquals("1 minuto", spokenDuration(60_000))
+        assertEquals("1 minuto e 5 secondi", spokenDuration(65_000))
+        assertEquals("2 minuti e 1 secondo", spokenDuration(121_000))
+    }
+
+    @Test
+    fun `slider state says where the audio is`() {
+        assertEquals("12 secondi di 47 secondi", playbackStateDescription(12_000, 47_000))
+    }
 }

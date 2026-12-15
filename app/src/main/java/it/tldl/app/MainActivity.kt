@@ -1,9 +1,6 @@
 package it.tldl.app
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -41,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import it.tldl.app.core.database.TranscriptionEntity
 import it.tldl.app.core.stt.ModelInfo
 import it.tldl.app.core.stt.TRANSCRIPTION_LANGUAGES
+import it.tldl.app.ui.copyText
 import it.tldl.app.ui.EmptyHistory
 import it.tldl.app.ui.HistoryItemCard
 import it.tldl.app.ui.HistoryOffRow
@@ -85,9 +83,9 @@ class MainActivity : ComponentActivity() {
             .setTitle("L'app si è chiusa per un errore")
             .setMessage(report)
             .setPositiveButton("Copia") { _, _ ->
-                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
-                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Errore TL;DL", report))
-                Toast.makeText(this, "Errore copiato negli appunti", Toast.LENGTH_SHORT).show()
+                if (copyText(this, "Errore TL;DL", report)) {
+                    Toast.makeText(this, "Errore copiato", Toast.LENGTH_SHORT).show()
+                }
             }
             .setNegativeButton("Chiudi", null)
             .show()
@@ -540,10 +538,8 @@ fun HistoryScreen(
                 subtitle = historyDetailSubtitle(item.durationSeconds, item.transcribedText),
                 uiState = sheetUiState(TranscriptionState.Success(item.transcribedText)),
                 playback = SheetPlayback(),
-                onCopyClick = { text ->
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Trascrizione Vocale", text))
-                },
+                // The sheet confirms the copy where Android does not.
+                onCopyClick = { text -> copyText(context, "Trascrizione", text) },
                 onShareClick = { text ->
                     val sendIntent = android.content.Intent().apply {
                         action = android.content.Intent.ACTION_SEND
@@ -640,10 +636,9 @@ fun HistoryScreen(
                         nowMs = nowMs,
                         onItemClick = { selectedDetailItem = it },
                         onCopyClick = { text ->
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText("Trascrizione", text)
-                            clipboard.setPrimaryClip(clip)
-                            Toast.makeText(context, "Testo copiato!", Toast.LENGTH_SHORT).show()
+                            if (copyText(context, "Trascrizione", text)) {
+                                coroutineScope.launch { snackbarHostState.showSnackbar("Testo copiato") }
+                            }
                         },
                         onDeleteClick = { deleteWithUndo(it) }
                     )

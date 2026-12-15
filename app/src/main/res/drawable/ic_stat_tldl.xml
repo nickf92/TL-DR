@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Icona piccola delle notifiche: il ";" del logo TL;DL (cursore di testo sopra, play sotto),
+  in bianco su trasparente come chiede Android per le icone della barra di stato.
+  Stesse forme di ic_launcher_foreground, scalate e centrate in 24dp.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Il glifo va da x 50.75 a 61.4 e da y 40.5 a 67.5 nel canvas da 108: alto 27, scalato a 20. -->
+    <group
+        android:scaleX="0.74"
+        android:scaleY="0.74"
+        android:translateX="-29.5"
+        android:translateY="-28.0">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M50.75,40.5 h7.5 v2.3 h-2.6 v7.9 h2.6 v2.3 h-7.5 v-2.3 h2.6 v-7.9 h-2.6 z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M50.9,55.5 L61.4,61.5 L50.9,67.5 z" />
+    </group>
+</vector>
