@@ -76,7 +76,7 @@ class TranscriptionService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 // Every startForegroundService needs its startForeground, even if work is already running.
-                enterForeground(buildNotification(NotificationContent(TITLE_IN_PROGRESS, "Preparazione..."), 0))
+                enterForeground(buildNotification(NotificationContent(TITLE_IN_PROGRESS, TEXT_WAITING), 0))
                 if (watchJob?.isActive != true) watchJob = serviceScope.launch { watchSession() }
             }
             ACTION_CANCEL -> {
@@ -141,7 +141,7 @@ class TranscriptionService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         session.current.value?.let { session.cancel(it) }
         updateNotification(
-            NotificationContent(TITLE_FAILED, "Interrotta: tempo massimo superato"), 0, isFinished = true
+            NotificationContent(TITLE_FAILED, TEXT_TIMED_OUT), 0, isFinished = true
         )
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         stopSelf()
@@ -164,10 +164,10 @@ class TranscriptionService : Service() {
             try {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Trascrizione Audio TL;DL",
+                    CHANNEL_NAME,
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Mostra l'avanzamento della trascrizione vocale in background"
+                    description = CHANNEL_DESCRIPTION
                 }
                 val manager = getSystemService(NotificationManager::class.java)
                 manager?.createNotificationChannel(channel)
@@ -215,7 +215,7 @@ class TranscriptionService : Service() {
             builder.setProgress(100, progress, isIndeterminate)
             builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                "Annulla",
+                ACTION_LABEL_CANCEL,
                 cancelPendingIntent
             )
         } else {
@@ -233,7 +233,7 @@ class TranscriptionService : Service() {
             )
             builder.addAction(
                 android.R.drawable.ic_menu_view,
-                "Apri",
+                ACTION_LABEL_OPEN,
                 pendingIntent
             )
         }

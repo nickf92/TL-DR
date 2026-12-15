@@ -1,5 +1,7 @@
 package it.tldl.app.ui
 
+import it.tldl.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -113,23 +115,23 @@ fun HistoryItemCard(
         Column(modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (item.durationSeconds > 0) "$date · ${historyDuration(item.durationSeconds)}" else date,
+                    text = if (item.durationSeconds > 0) stringResource(R.string.history_item_meta, date, historyDuration(item.durationSeconds)) else date,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 if (hasText) {
                     IconButton(onClick = { onCopyClick(item.transcribedText) }) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "Copia testo")
+                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.history_copy))
                     }
                 }
                 Box {
                     IconButton(onClick = { isMenuOpen = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Altre azioni")
+                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
                     }
                     DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Elimina") },
+                            text = { Text(stringResource(R.string.action_delete)) },
                             onClick = {
                                 isMenuOpen = false
                                 onDeleteClick(item)
@@ -139,7 +141,7 @@ fun HistoryItemCard(
                 }
             }
             Text(
-                text = if (hasText) item.transcribedText else "Nessun parlato riconosciuto",
+                text = if (hasText) item.transcribedText else stringResource(R.string.history_no_speech),
                 style = MaterialTheme.typography.bodyMedium,
                 fontStyle = if (hasText) FontStyle.Normal else FontStyle.Italic,
                 color = if (hasText) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -159,16 +161,16 @@ fun WelcomeCard(onChooseModel: () -> Unit, modifier: Modifier = Modifier) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text("Per iniziare", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(12.dp))
             listOf(
-                "Scarica un modello vocale: serve una volta sola e poi funziona senza internet.",
-                "In WhatsApp o Telegram tieni premuto un vocale, tocca Condividi e scegli TL;DL.",
-                "Leggi il testo, copialo o condividilo.",
+                stringResource(R.string.welcome_step_model),
+                stringResource(R.string.welcome_step_share),
+                stringResource(R.string.welcome_step_read),
             ).forEachIndexed { index, step ->
                 Row(modifier = Modifier.padding(vertical = 4.dp)) {
                     Text(
-                        "${index + 1}.",
+                        stringResource(R.string.welcome_step_number, index + 1),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.width(24.dp)
@@ -178,7 +180,7 @@ fun WelcomeCard(onChooseModel: () -> Unit, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(16.dp))
             Button(onClick = onChooseModel, modifier = Modifier.fillMaxWidth()) {
-                Text("Scegli modello")
+                Text(stringResource(R.string.action_choose_model))
             }
         }
     }
@@ -196,12 +198,12 @@ fun HistoryOffRow(onEnable: () -> Unit, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            "Le trascrizioni non vengono salvate.",
+            stringResource(R.string.history_off),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = onEnable) { Text("Attiva") }
+        TextButton(onClick = onEnable) { Text(stringResource(R.string.history_off_enable)) }
     }
 }
 
@@ -214,22 +216,21 @@ fun HistoryProblemCard(keyLost: Boolean, onReset: () -> Unit, onRetry: () -> Uni
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                if (keyLost) "Cronologia salvata non leggibile" else "Cronologia non disponibile",
+                stringResource(if (keyLost) R.string.history_key_lost_title else R.string.history_unavailable_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                if (keyLost) "La chiave che protegge la cronologia non c'è più, per esempio dopo un ripristino o un trasferimento su un altro telefono. Le trascrizioni salvate non si possono decifrare. Finché non decidi, non viene cancellato nulla."
-                else "Il sistema di chiavi del telefono non risponde in questo momento. Le trascrizioni salvate sono al sicuro: riprova tra poco. Quelle nuove restano solo in memoria finché la cronologia non torna disponibile.",
+                stringResource(if (keyLost) R.string.history_key_lost_body else R.string.history_unavailable_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Spacer(Modifier.height(12.dp))
             if (keyLost) {
-                Button(onClick = onReset) { Text("Ricomincia da zero") }
+                Button(onClick = onReset) { Text(stringResource(R.string.history_reset)) }
             } else {
-                Button(onClick = onRetry) { Text("Riprova") }
+                Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
             }
         }
     }
@@ -239,10 +240,10 @@ fun HistoryProblemCard(keyLost: Boolean, onReset: () -> Unit, onRetry: () -> Uni
 @Composable
 fun EmptyHistory(modifier: Modifier = Modifier) {
     Column(modifier = modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Ancora nessuna trascrizione", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.history_empty_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            "In WhatsApp o Telegram tieni premuto un vocale, tocca Condividi e scegli TL;DL.",
+            stringResource(R.string.welcome_step_share),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center

@@ -1,5 +1,6 @@
 package it.tldl.app.core.stt
 
+import it.tldl.app.R
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -133,14 +134,18 @@ class ModelDownloadWorker(
         }
     }
 
+    /** The model's name as the settings show it, not the name of the file being downloaded. */
+    private fun modelName(modelId: String): String =
+        ModelManager(applicationContext).getAvailableModels().find { it.id == modelId }?.name ?: modelId
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Download Modelli TL;DL",
+                applicationContext.getString(R.string.channel_download),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Mostra l'avanzamento del download dei modelli AI per la trascrizione"
+                description = applicationContext.getString(R.string.channel_download_description)
             }
             val manager = applicationContext.getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
@@ -150,8 +155,8 @@ class ModelDownloadWorker(
     private fun updateNotification(notificationId: Int, modelId: String, fileName: String, progress: Int) {
         val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setContentTitle("TL;DL - Download Modello")
-            .setContentText("Scaricando $fileName ($progress%)")
+            .setContentTitle(applicationContext.getString(R.string.download_in_progress_title))
+            .setContentText(applicationContext.getString(R.string.download_in_progress_text, modelName(modelId), progress))
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOnlyAlertOnce(true)
@@ -177,8 +182,8 @@ class ModelDownloadWorker(
     private fun showCompletionNotification(notificationId: Int, modelId: String, fileName: String) {
         val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setContentTitle("TL;DL - Download Completato")
-            .setContentText("File $fileName scaricato con successo.")
+            .setContentTitle(applicationContext.getString(R.string.download_done_title))
+            .setContentText(applicationContext.getString(R.string.download_done_text, modelName(modelId)))
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setAutoCancel(true)
             .build()

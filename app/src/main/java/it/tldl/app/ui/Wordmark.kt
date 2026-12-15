@@ -1,5 +1,7 @@
 package it.tldl.app.ui
 
+import it.tldl.app.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -52,5 +54,5 @@ fun tldlWordmark(letters: Color, accent: Color = WordmarkAccent): ImageVector {
 fun Wordmark(modifier: Modifier = Modifier, height: Dp = 22.dp) {
     val letters = MaterialTheme.colorScheme.onSurface
     val vector = remember(letters) { tldlWordmark(letters) }
-    Image(imageVector = vector, contentDescription = "TL;DL", modifier = modifier.height(height))
+    Image(imageVector = vector, contentDescription = stringResource(R.string.app_name), modifier = modifier.height(height))
 }

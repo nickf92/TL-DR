@@ -1,3 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tutti i testi dell'interfaccia. Maiuscola solo all'inizio della frase, come si scrive in italiano,
+  e niente termini tecnici. Restano nel codice, dove i test unitari li controllano: date, durate
+  e nomi dei modelli (HistoryHome.kt, SettingsParts.kt, TranscriptionBottomSheet.kt) e i testi
+  del servizio e delle sue notifiche (NotificationContent.kt), perché i test Robolectric del
+  servizio girano senza le risorse dell'app.
+-->
 <resources>
     <string name="app_name">TL;DL</string>
+
+    <!-- Azioni comuni -->
+    <string name="action_cancel">Annulla</string>
+    <string name="action_close">Chiudi</string>
+    <string name="action_copy">Copia</string>
+    <string name="action_share">Condividi</string>
+    <string name="action_delete">Elimina</string>
+    <string name="action_use">Usa</string>
+    <string name="action_retry">Riprova</string>
+    <string name="action_open_app">Apri l\'app</string>
+    <string name="action_choose_model">Scegli modello</string>
+    <string name="action_more">Altre azioni</string>
+    <string name="action_back">Indietro</string>
+    <string name="text_copied">Testo copiato</string>
+    <string name="clip_label_transcription">Trascrizione</string>
+    <string name="share_transcription">Condividi la trascrizione</string>
+
+    <!-- Foglio di trascrizione -->
+    <string name="sheet_waiting">In attesa…</string>
+    <string name="sheet_preparing">Preparo l\'audio…</string>
+    <string name="sheet_transcribing">Trascrivo…</string>
+    <string name="sheet_percent">%1$d%%</string>
+    <string name="sheet_no_speech_title">Nessun parlato riconosciuto</string>
+    <string name="sheet_no_speech_body">Il vocale sembra vuoto o troppo disturbato.</string>
+    <string name="sheet_no_speech_body_listen">Il vocale sembra vuoto o troppo disturbato. Puoi ascoltarlo qui sotto.</string>
+    <string name="sheet_no_model_title">Serve un modello vocale</string>
+    <string name="sheet_no_model_body">TL;DL trascrive sul telefono, senza internet. Scarica un modello una volta sola dalle impostazioni, poi condividi di nuovo il vocale.</string>
+    <string name="sheet_failed_title">Trascrizione non riuscita</string>
+    <string name="sheet_cancelled_title">Trascrizione annullata</string>
+    <string name="sheet_no_audio">Nessun vocale ricevuto</string>
+    <string name="sheet_expired">Questa trascrizione non è più disponibile</string>
+    <string name="player_play">Ascolta il vocale</string>
+    <string name="player_pause">Metti in pausa</string>
+    <string name="player_position">Posizione nel vocale</string>
+    <string name="player_time">%1$s / %2$s</string>
+    <string name="player_error">Impossibile riprodurre il vocale</string>
+
+    <!-- Home e cronologia -->
+    <string name="home_settings">Impostazioni</string>
+    <string name="home_delete_all">Elimina tutto</string>
+    <string name="search_placeholder">Cerca nelle trascrizioni</string>
+    <string name="search_icon">Cerca</string>
+    <string name="search_clear">Cancella la ricerca</string>
+    <string name="search_no_results">Nessun risultato per «%1$s»</string>
+    <string name="history_item_meta">%1$s · %2$s</string>
+    <string name="history_copy">Copia il testo</string>
+    <string name="history_no_speech">Nessun parlato riconosciuto</string>
+    <string name="history_deleted">Trascrizione eliminata</string>
+    <string name="welcome_title">Per iniziare</string>
+    <string name="welcome_step_model">Scarica un modello vocale: serve una volta sola e poi funziona senza internet.</string>
+    <string name="welcome_step_share">In WhatsApp o Telegram tieni premuto un vocale, tocca Condividi e scegli TL;DL.</string>
+    <string name="welcome_step_read">Leggi il testo, copialo o condividilo.</string>
+    <string name="welcome_step_number">%1$d.</string>
+    <string name="history_off">Le trascrizioni non vengono salvate.</string>
+    <string name="history_off_enable">Attiva</string>
+    <string name="history_key_lost_title">Cronologia salvata non leggibile</string>
+    <string name="history_key_lost_body">La chiave che protegge la cronologia non c\'è più, per esempio dopo un ripristino o un trasferimento su un altro telefono. Le trascrizioni salvate non si possono decifrare. Finché non decidi, non viene cancellato nulla.</string>
+    <string name="history_unavailable_title">Cronologia non disponibile</string>
+    <string name="history_unavailable_body">Il sistema di chiavi del telefono non risponde in questo momento. Le trascrizioni salvate sono al sicuro: riprova tra poco. Quelle nuove restano solo in memoria finché la cronologia non torna disponibile.</string>
+    <string name="history_reset">Ricomincia da zero</string>
+    <string name="history_empty_title">Ancora nessuna trascrizione</string>
+    <string name="history_reset_dialog_title">Ricominciare da zero?</string>
+    <string name="history_reset_dialog_body">La cronologia salvata non si può più decifrare e verrà eliminata per sempre, insieme alla sua chiave. Le nuove trascrizioni verranno salvate in una cronologia cifrata nuova.</string>
+    <string name="history_reset_dialog_confirm">Elimina e ricomincia</string>
+    <string name="history_clear_dialog_title">Eliminare tutta la cronologia?</string>
+    <string name="history_clear_dialog_body">Tutte le trascrizioni salvate verranno eliminate. Non si può annullare.</string>
+    <string name="history_cleared">Cronologia eliminata</string>
+
+    <!-- Impostazioni -->
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_section_transcription">Trascrizione</string>
+    <string name="settings_language">Lingua dei vocali</string>
+    <string name="settings_cleaner">Pulizia automatica del testo</string>
+    <string name="settings_cleaner_description">Aggiunge la punteggiatura e toglie gli intercalari (ehm, mmm). Solo per l\'italiano.</string>
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_history">Salva la cronologia</string>
+    <string name="settings_history_description">Le trascrizioni restano solo su questo telefono, cifrate.</string>
+    <string name="settings_section_models">Modelli vocali</string>
+    <string name="settings_free_memory">Memoria libera sul telefono: %1$s</string>
+    <string name="settings_section_cleaner">Pulizia del testo</string>
+    <string name="settings_rules_cleaner">Regole integrate</string>
+    <string name="settings_rules_cleaner_description">Leggere e immediate</string>
+    <string name="model_recommended">Consigliato</string>
+    <string name="model_in_use">In uso</string>
+    <string name="model_downloading">Download %1$d%%</string>
+    <string name="model_download">Scarica %1$s</string>
+    <string name="model_delete">Elimina %1$s</string>
+    <string name="model_delete_dialog_title">Eliminare %1$s?</string>
+    <string name="model_delete_dialog_body">Il modello viene tolto dal telefono. Per usarlo di nuovo dovrai riscaricarlo.</string>
+    <string name="model_deleted">Modello eliminato</string>
+    <string name="history_disable_dialog_title">Disattivare la cronologia?</string>
+    <string name="history_disable_dialog_body">Sul telefono ci sono trascrizioni salvate e cifrate. Puoi eliminarle per sempre, insieme alla loro chiave, oppure tenerle da parte: torneranno visibili se riattivi la cronologia.</string>
+    <string name="history_disable_dialog_delete">Elimina le trascrizioni</string>
+    <string name="history_disable_dialog_keep">Tienile da parte</string>
+    <string name="history_saved_deleted">Trascrizioni salvate eliminate</string>
+
+    <!-- Avvio e problemi -->
+    <string name="notifications_denied">Senza il permesso per le notifiche non vedrai l\'avanzamento delle trascrizioni</string>
+    <string name="crash_title">L\'app si è chiusa per un errore</string>
+    <string name="crash_copied">Errore copiato</string>
+
+    <!-- Notifiche -->
+    <string name="channel_download">Download dei modelli</string>
+    <string name="channel_download_description">Avanzamento del download dei modelli vocali</string>
+    <string name="download_in_progress_title">Download del modello</string>
+    <string name="download_in_progress_text">%1$s, %2$d%%</string>
+    <string name="download_done_title">Modello scaricato</string>
+    <string name="download_done_text">%1$s è pronto</string>
 </resources>
