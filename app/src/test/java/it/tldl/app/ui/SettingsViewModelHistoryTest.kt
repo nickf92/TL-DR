@@ -37,7 +37,7 @@ class SettingsViewModelHistoryTest {
             .commit()
         WorkManagerTestInitHelper.initializeTestWorkManager(application)
         val viewModel = SettingsViewModel(application)
-        val repository = HistoryRepository(context = application, dao = null)
+        val repository = HistoryRepository(context = application)
 
         viewModel.toggleHistoryOptIn(true)
 
