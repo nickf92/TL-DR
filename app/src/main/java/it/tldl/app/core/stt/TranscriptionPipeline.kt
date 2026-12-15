@@ -31,6 +31,8 @@ class TranscriptionPipeline(
         // A cancel is observed between stages and between the chunks of the STT engine,
         // without waiting for the whole file.
         val job = currentCoroutineContext()[Job]
+        // Every sample the decoder produced: the real length of the audio, for the history.
+        val decodedSamples = AtomicLong(0)
         try {
             onProgress(TranscriptionState.Decoding)
 
@@ -53,7 +55,10 @@ class TranscriptionPipeline(
                 val totalSamples = AtomicLong(0)
                 launch {
                     try {
-                        audioProcessor.decode(audioFile, { totalSamples.set(it) }) { blocks.send(it) }
+                        audioProcessor.decode(audioFile, { totalSamples.set(it) }) { block ->
+                            decodedSamples.addAndGet(block.size.toLong())
+                            blocks.send(block)
+                        }
                         blocks.close()
                     } catch (t: Throwable) {
                         blocks.close(t) // the engine stops with the decoder's error
@@ -83,7 +88,7 @@ class TranscriptionPipeline(
             historyRepository?.let { repo ->
                 try {
                     val displayName = if (audioFile.name.startsWith("input_audio_")) "Trascrizione Vocale" else audioFile.name
-                    repo.saveTranscription(displayName, finalResult)
+                    repo.saveTranscription(displayName, finalResult, durationSeconds(decodedSamples.get()))
                 } catch (t: Throwable) {
                     // Ignore optional history saving errors
                 }
@@ -114,3 +119,7 @@ internal fun streamProgress(samplesRead: Long, totalSamples: Long): Int {
     }
     return (20 + 75 * done.coerceIn(0.0, 1.0)).toInt()
 }
+
+/** Whole seconds of 16 kHz audio, rounded to the nearest. */
+internal fun durationSeconds(samples: Long): Int =
+    ((samples + SpeechChunker.SAMPLE_RATE / 2) / SpeechChunker.SAMPLE_RATE).toInt()
