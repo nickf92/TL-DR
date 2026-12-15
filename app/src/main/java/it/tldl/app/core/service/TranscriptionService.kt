@@ -47,6 +47,19 @@ class TranscriptionService : Service() {
 
         private val _state = MutableStateFlow<TranscriptionState>(TranscriptionState.Idle)
         val state = _state.asStateFlow()
+
+        /**
+         * A new audio was shared: the sheet shows the preparation of this audio,
+         * never the result of the previous one, while the audio is copied.
+         */
+        fun prepareForNewAudio() {
+            _state.value = TranscriptionState.Decoding
+        }
+
+        /** The shared audio could not be read, so the service never started. */
+        fun reportImportFailure(message: String) {
+            _state.value = TranscriptionState.Error(message)
+        }
     }
 
     override fun onCreate() {
