@@ -8,9 +8,11 @@ class HistoryRepository(
     daoProvider: () -> TranscriptionDao? = { null },
     isOptInEnabled: Boolean = false
 ) {
-    // Opened only on first use: every access is guarded by isOptInEnabled, so without opt-in
+    // Opened only on first use: every access goes through persistentDao(), so without opt-in
     // neither SQLCipher nor the KeyStore are touched.
     private val dao: TranscriptionDao? by lazy(daoProvider)
+
+    private fun persistentDao(): TranscriptionDao? = if (isOptInEnabled) dao else null
 
     // RAM Session Store (Default behavior)
     private val sessionMemoryStore = java.util.Collections.synchronizedList(mutableListOf<TranscriptionEntity>())
@@ -37,11 +39,7 @@ class HistoryRepository(
     private val sessionFlow = kotlinx.coroutines.flow.MutableStateFlow<List<TranscriptionEntity>>(emptyList())
 
     fun getHistoryFlow(): kotlinx.coroutines.flow.Flow<List<TranscriptionEntity>> {
-        return if (isOptInEnabled && dao != null) {
-            dao.getAllFlow()
-        } else {
-            sessionFlow.asStateFlow()
-        }
+        return persistentDao()?.getAllFlow() ?: sessionFlow.asStateFlow()
     }
 
     suspend fun saveTranscription(fileName: String, text: String, durationSeconds: Int = 0) {
@@ -59,18 +57,12 @@ class HistoryRepository(
         }
 
         // Salva nel database cifrato solo se l'utente ha attivato l'opt-in nelle impostazioni
-        if (isOptInEnabled && dao != null) {
-            dao.insert(persistentEntity)
-        }
+        persistentDao()?.insert(persistentEntity)
     }
 
     suspend fun getRecentTranscriptions(): List<TranscriptionEntity> {
-        return if (isOptInEnabled && dao != null) {
-            dao.getAll()
-        } else {
-            synchronized(sessionMemoryStore) {
-                sessionMemoryStore.toList()
-            }
+        return persistentDao()?.getAll() ?: synchronized(sessionMemoryStore) {
+            sessionMemoryStore.toList()
         }
     }
 
@@ -79,9 +71,7 @@ class HistoryRepository(
             sessionMemoryStore.removeAll { it.id == id }
             sessionFlow.value = sessionMemoryStore.toList()
         }
-        if (isOptInEnabled && dao != null) {
-            dao.deleteById(id)
-        }
+        persistentDao()?.deleteById(id)
     }
 
     suspend fun clearAllTranscriptions() {
@@ -89,9 +79,7 @@ class HistoryRepository(
             sessionMemoryStore.clear()
             sessionFlow.value = emptyList()
         }
-        if (isOptInEnabled && dao != null) {
-            dao.clearAll()
-        }
+        persistentDao()?.clearAll()
     }
 
     fun clearSessionMemory() {
