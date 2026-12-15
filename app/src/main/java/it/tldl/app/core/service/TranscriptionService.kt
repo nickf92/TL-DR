@@ -76,7 +76,7 @@ class TranscriptionService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 // Every startForegroundService needs its startForeground, even if work is already running.
-                enterForeground(buildNotification(0, "Preparazione trascrizione..."))
+                enterForeground(buildNotification(NotificationContent(TITLE_IN_PROGRESS, "Preparazione..."), 0))
                 if (watchJob?.isActive != true) watchJob = serviceScope.launch { watchSession() }
             }
             ACTION_CANCEL -> {
@@ -109,23 +109,16 @@ class TranscriptionService : Service() {
     }
 
     private fun showProgress(state: TranscriptionState) {
-        when (state) {
-            TranscriptionState.Queued, TranscriptionState.Decoding -> updateNotification(0, "Decodifica audio...")
-            is TranscriptionState.Transcribing -> updateNotification(state.progress, "Trascrizione: ${state.progress}%")
-            else -> {}
-        }
+        val content = progressContent(state) ?: return
+        updateNotification(content, (state as? TranscriptionState.Transcribing)?.progress ?: 0)
     }
 
     /** No work left: the notification shows the last result, without keeping the service alive. */
     private fun finishForeground() {
-        val last = notifiedRequestId?.let { session.observe(it)?.value }
-        val text = when (last) {
-            is TranscriptionState.Success -> "Trascrizione completata! Tocca per aprire."
-            is TranscriptionState.Error -> "Errore: ${last.message}"
-            else -> null
-        }
-        if (text != null) {
-            updateNotification(100, text, isFinished = true)
+        val id = notifiedRequestId
+        val result = id?.let { resultContent(session.observe(it)?.value, session.sourceOf(it)) }
+        if (result != null) {
+            updateNotification(result, 100, isFinished = true)
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         } else {
             // Cancelled, or nothing ran: no result to open.
@@ -147,14 +140,16 @@ class TranscriptionService : Service() {
     /** Android 15+ stops a foreground service after 6 hours: end the running request cleanly first. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         session.current.value?.let { session.cancel(it) }
-        updateNotification(0, "Trascrizione interrotta: tempo massimo superato", isFinished = true)
+        updateNotification(
+            NotificationContent(TITLE_FAILED, "Interrotta: tempo massimo superato"), 0, isFinished = true
+        )
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         stopSelf()
     }
 
-    private fun updateNotification(progress: Int, text: String, isFinished: Boolean = false) {
+    private fun updateNotification(content: NotificationContent, progress: Int, isFinished: Boolean = false) {
         try {
-            val notification = buildNotification(progress, text, isFinished)
+            val notification = buildNotification(content, progress, isFinished)
             val manager = getSystemService(NotificationManager::class.java)
             manager?.notify(NOTIFICATION_ID, notification)
         } catch (t: Throwable) {
@@ -182,7 +177,7 @@ class TranscriptionService : Service() {
         }
     }
 
-    private fun buildNotification(progress: Int, statusText: String, isFinished: Boolean = false): Notification {
+    private fun buildNotification(content: NotificationContent, progress: Int, isFinished: Boolean = false): Notification {
         val openIntent = Intent(this, it.tldl.app.TransparentShareActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             notifiedRequestId?.let { putExtra(EXTRA_REQUEST_ID, it) }
@@ -195,8 +190,8 @@ class TranscriptionService : Service() {
         )
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("TL;DL Trascrizione Vocale")
-            .setContentText(statusText)
+            .setContentTitle(content.title)
+            .setContentText(content.text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOnlyAlertOnce(true)
@@ -218,7 +213,6 @@ class TranscriptionService : Service() {
             )
             val isIndeterminate = progress <= 0
             builder.setProgress(100, progress, isIndeterminate)
-            builder.setSubText(if (!isIndeterminate) "$progress%" else "In lavorazione")
             builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 "Annulla",
@@ -226,7 +220,17 @@ class TranscriptionService : Service() {
             )
         } else {
             builder.setProgress(0, 0, false)
-            builder.setSubText("Completato")
+            if (content.expandable) {
+                builder.setStyle(NotificationCompat.BigTextStyle().bigText(content.text))
+            }
+            // The transcription may be private: on the lock screen only that it is done.
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            builder.setPublicVersion(
+                NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                    .setContentTitle(if (content.title == TITLE_FAILED) TITLE_FAILED else TITLE_DONE)
+                    .build()
+            )
             builder.addAction(
                 android.R.drawable.ic_menu_view,
                 "Apri",
