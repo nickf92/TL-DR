@@ -10,7 +10,7 @@ Per compilare ed eseguire TL;DL sul tuo sistema locale sono necessari:
 
 * **Android Studio:** Ladybug (2024.2.1) o versione più recente.
 * **JDK:** Java Development Kit version 17 (configurato come Gradle JDK).
-* **Android SDK:** Compile SDK 37, Target SDK 36, API 26 (Android 8.0) come Min SDK.
+* **Android SDK:** Compile SDK 37.1, Target SDK 36, API 26 (Android 8.0) come Min SDK.
 * **NDK e CMake non servono:** `sherpa-onnx` e SQLCipher arrivano come librerie precompilate.
 
 ### Procedura di Clonazione e Setup

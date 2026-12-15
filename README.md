@@ -80,7 +80,7 @@ Al primo avvio, l'app ti suggerirà il modello migliore per la RAM del tuo dispo
 ### Requisiti
 - Android Studio Ladybug (o versione più recente)
 - JDK 17+
-- Android SDK con compile SDK 37, target SDK 36 (min SDK 26)
+- Android SDK con compile SDK 37.1, target SDK 36 (min SDK 26)
 
 Non servono NDK né CMake: le librerie native (sherpa-onnx, SQLCipher) arrivano già compilate dalle dipendenze.
 

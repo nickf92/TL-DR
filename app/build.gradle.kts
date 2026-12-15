@@ -12,7 +12,11 @@ ksp {
 
 android {
     namespace = "it.tldl.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "it.tldl.app"
