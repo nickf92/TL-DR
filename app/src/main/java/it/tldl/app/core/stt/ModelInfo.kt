@@ -3,7 +3,6 @@ package it.tldl.app.core.stt
 import androidx.compose.runtime.Immutable
 
 enum class ModelType {
-    ZIPFORMER,
     WHISPER,
     PARAKEET
 }

@@ -20,7 +20,6 @@ internal fun recommendedThreadCount(cores: Int = Runtime.getRuntime().availableP
  */
 class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechToTextEngine {
 
-    private var onlineRecognizer: OnlineRecognizer? = null
     private var offlineRecognizer: OfflineRecognizer? = null
     private var vad: Vad? = null
 
@@ -38,27 +37,7 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
         val joiner = files.find { it.name.contains("joiner") && it.name.endsWith(".onnx") }
         val tokens = files.find { it.name.contains("tokens") && it.name.endsWith(".txt") }
 
-        if (type == ModelType.ZIPFORMER) {
-            // Zipformer (Online)
-            require(encoder != null && decoder != null && joiner != null && tokens != null) {
-                "File del modello Zipformer incompleti in: ${modelDirectory.absolutePath}"
-            }
-            val config = OnlineRecognizerConfig(
-                modelConfig = OnlineModelConfig(
-                    transducer = OnlineTransducerModelConfig(
-                        encoder = encoder.absolutePath,
-                        decoder = decoder.absolutePath,
-                        joiner = joiner.absolutePath,
-                    ),
-                    tokens = tokens.absolutePath,
-                    numThreads = recommendedThreadCount(),
-                    debug = false
-                ),
-                decodingMethod = "greedy_search",
-                maxActivePaths = 4
-            )
-            onlineRecognizer = OnlineRecognizer(null, config)
-        } else if (type == ModelType.PARAKEET) {
+        if (type == ModelType.PARAKEET) {
             // NeMo Parakeet TDT (Offline): detects the language by itself, with punctuation and capitals.
             require(encoder != null && decoder != null && joiner != null && tokens != null) {
                 "File del modello Parakeet incompleti in: ${modelDirectory.absolutePath}"
@@ -143,44 +122,10 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
         samples: ShortArray,
         onProgress: (progressPercent: Int, partialText: String) -> Unit
     ): String {
-        return if (onlineRecognizer != null) {
-            transcribeOnline(samples, onProgress)
-        } else if (offlineRecognizer != null) {
+        return if (offlineRecognizer != null) {
             transcribeOffline(samples, onProgress)
         } else {
             "Errore: Motore non inizializzato"
-        }
-    }
-
-    private fun transcribeOnline(
-        samples: ShortArray,
-        onProgress: (progressPercent: Int, partialText: String) -> Unit
-    ): String {
-        val engine = onlineRecognizer!!
-        val stream = engine.createStream()
-        return try {
-            val floatSamples = FloatArray(samples.size) { samples[it] / 32768.0f }
-            val chunkSize = 16000
-            val totalChunks = (floatSamples.size + chunkSize - 1) / chunkSize
-            var fullResult = ""
-            
-            for (i in 0 until totalChunks) {
-                val start = i * chunkSize
-                val end = minOf(start + chunkSize, floatSamples.size)
-                stream.acceptWaveform(floatSamples.copyOfRange(start, end), 16000)
-                while (engine.isReady(stream)) {
-                    engine.decode(stream)
-                }
-                val text = engine.getResult(stream).text
-                if (text.isNotEmpty()) {
-                    fullResult = text
-                    // Same 20-95% range as the offline path: the pipeline already reported 20%.
-                    onProgress(20 + ((i + 1) * 75 / totalChunks), fullResult)
-                }
-            }
-            fullResult
-        } finally {
-            stream.release()
         }
     }
 
@@ -221,8 +166,6 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
     }
 
     override fun release() {
-        onlineRecognizer?.release()
-        onlineRecognizer = null
         offlineRecognizer?.release()
         offlineRecognizer = null
         vad?.release()
