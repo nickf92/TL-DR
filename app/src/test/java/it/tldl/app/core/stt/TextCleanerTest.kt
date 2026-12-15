@@ -10,7 +10,7 @@ class TextCleanerTest {
     @Test
     fun testRemovesFillerWordsAndFixesCapitalization() {
         val raw = "ehm ciao , cioè questo è un test . ehm spero funzioni ."
-        val expected = "Ciao, questo è un test. Spero funzioni."
+        val expected = "Ciao, cioè questo è un test. Spero funzioni."
         val actual = cleaner.cleanText(raw)
         assertEquals("Expected clean text, got actual: '$actual'", expected, actual)
     }

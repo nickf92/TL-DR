@@ -31,7 +31,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import it.tldl.app.core.stt.LocalTextCleaner
 import it.tldl.app.core.stt.ModelManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,13 +69,10 @@ fun TranscriptionBottomSheet(
         }
     }
 
-    val displayText = remember(transcribedText, isCleaned) {
-        if (isCleaned && transcribedText.isNotEmpty()) {
-            textCleaner.cleanText(transcribedText)
-        } else {
-            transcribedText
-        }
-    }
+    // The pipeline already cleans the text when the cleaner is enabled: don't offer a second pass.
+    val isCleanedByPipeline = remember { modelManager.isTextCleanerEnabled() }
+    var cleanedText by remember(transcribedText) { mutableStateOf<String?>(null) }
+    val displayText = if (isCleaned) cleanedText ?: transcribedText else transcribedText
 
     val animatedProgress by animateFloatAsState(
         targetValue = progressPercent / 100f,
@@ -252,25 +251,36 @@ fun TranscriptionBottomSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                FilterChip(
-                                    selected = isCleaned,
-                                    onClick = {
-                                        val nextCleaned = !isCleaned
-                                        isCleaned = nextCleaned
-                                        val cleaned = textCleaner.cleanText(transcribedText)
-                                        val msg = if (nextCleaned) {
-                                            if (cleaned == transcribedText) "Nessuna modifica necessaria"
-                                            else "Pulizia applicata"
-                                        } else "Testo originale ripristinato"
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(msg)
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    },
-                                    label = { Text(if (isCleaned) "Testo Pulito" else "Pulisci Testo") }
-                                )
+                                if (!isCleanedByPipeline) {
+                                    FilterChip(
+                                        selected = isCleaned,
+                                        onClick = {
+                                            if (isCleaned) {
+                                                isCleaned = false
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar("Testo originale ripristinato")
+                                                }
+                                            } else {
+                                                val source = transcribedText
+                                                coroutineScope.launch {
+                                                    val cleaned = cleanedText ?: withContext(Dispatchers.Default) {
+                                                        textCleaner.cleanText(source)
+                                                    }.also { cleanedText = it }
+                                                    isCleaned = true
+                                                    snackbarHostState.showSnackbar(
+                                                        if (cleaned == source) "Nessuna modifica necessaria" else "Pulizia applicata"
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        },
+                                        label = { Text(if (isCleaned) "Testo Pulito" else "Pulisci Testo") }
+                                    )
+                                } else {
+                                    Spacer(Modifier.width(1.dp))
+                                }
 
                                 FilledTonalIconButton(onClick = onPlayAudioClick) {
                                     Icon(
