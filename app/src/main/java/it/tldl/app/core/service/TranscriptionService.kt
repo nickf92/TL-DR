@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -20,6 +21,17 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 import it.tldl.app.core.stt.TranscriptionPipeline
+
+/**
+ * The foreground service type of the transcription on [sdkInt]: media processing where it exists
+ * (Android 15+), otherwise data sync, the only declared type that older versions accept.
+ */
+internal fun transcriptionServiceType(sdkInt: Int = Build.VERSION.SDK_INT): Int =
+    if (sdkInt >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+    } else {
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+    }
 
 class TranscriptionService : Service() {
 
@@ -92,7 +104,7 @@ class TranscriptionService : Service() {
             ACTION_START -> {
                 val audioPath = intent.getStringExtra(EXTRA_AUDIO_PATH)
                 val notification = buildNotification(0, "Preparazione trascrizione...")
-                startForeground(NOTIFICATION_ID, notification)
+                enterForeground(notification)
 
                 currentAudioPath = audioPath
                 if (audioPath != null) {
@@ -111,7 +123,7 @@ class TranscriptionService : Service() {
             }
             ACTION_CANCEL -> {
                 val notification = buildNotification(0, "Annullamento...", isFinished = true)
-                startForeground(NOTIFICATION_ID, notification)
+                enterForeground(notification)
                 currentTranscriptionJob?.cancel()
                 _state.value = TranscriptionState.Idle
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -124,6 +136,25 @@ class TranscriptionService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun enterForeground(notification: Notification) {
+        // Not ServiceCompat: androidx.core 1.13 drops the types it does not know, such as
+        // mediaProcessing, and Android 14+ refuses a foreground service with no type.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, transcriptionServiceType())
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    /** Android 15+ stops a media processing service after 6 hours: end the job cleanly first. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        currentTranscriptionJob?.cancel()
+        _state.value = TranscriptionState.Error("Trascrizione interrotta: tempo massimo superato")
+        updateNotification(0, "Trascrizione interrotta: tempo massimo superato", isFinished = true)
+        stopForeground(STOP_FOREGROUND_DETACH)
+        stopSelf()
     }
 
     private fun startTranscription(audioFile: File) {
