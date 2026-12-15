@@ -16,10 +16,14 @@ object ShareShortcuts {
     const val CATEGORY = "it.tldl.app.category.TRANSCRIBE_AUDIO"
 
     fun publish(context: Context) {
+        publish(context, IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+    }
+
+    internal fun publish(context: Context, icon: IconCompat) {
         val shortcut = ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
             .setShortLabel("Trascrivi")
             .setLongLabel("Trascrivi con TL;DL")
-            .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+            .setIcon(icon)
             // Used only when the shortcut is opened outside the share sheet.
             .setIntent(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
             .setCategories(setOf(CATEGORY))
