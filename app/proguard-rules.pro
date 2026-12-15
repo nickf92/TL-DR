@@ -12,9 +12,6 @@
 -keepclassmembers class net.sqlcipher.** { *; }
 -keepclassmembers class net.sqlcipher.database.** { *; }
 
-# ProGuard rules for ONNX Runtime
--keep class ai.onnxruntime.** { *; }
-
 # Room Database Rules
 -keep class * extends androidx.room.RoomDatabase { *; }
 -keep class it.tldl.app.core.database.** { *; }

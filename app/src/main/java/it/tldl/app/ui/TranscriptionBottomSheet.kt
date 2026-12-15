@@ -54,7 +54,7 @@ fun TranscriptionBottomSheet(
     val haptics = LocalHapticFeedback.current
     val modelManager = remember { ModelManager(context) }
     var isCleaned by remember { mutableStateOf(false) }
-    val textCleaner = remember { LocalTextCleaner(modelManager) }
+    val textCleaner = remember { LocalTextCleaner() }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 

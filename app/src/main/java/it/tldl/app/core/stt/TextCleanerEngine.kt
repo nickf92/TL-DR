@@ -6,5 +6,3 @@ interface TextCleanerEngine {
 
 typealias LocalTextCleaner = TextCleaner
 typealias RuleBasedTextCleaner = TextCleaner
-typealias OnnxPunctuationTextCleaner = TextCleaner
-typealias SmolLmTextCleaner = TextCleaner
