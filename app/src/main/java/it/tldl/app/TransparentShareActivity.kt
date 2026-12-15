@@ -64,6 +64,7 @@ class TransparentShareActivity : ComponentActivity() {
             // Submitted in order: the session transcribes them one after the other.
             val source = sharingAppName()
             requestIds = audioUris.map { submit(it, source) }
+            ShareShortcuts.reportUsed(this)
         }
         selected.intValue = selected.intValue.coerceIn(0, (requestIds.size - 1).coerceAtLeast(0))
 
