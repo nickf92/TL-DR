@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Pause
@@ -135,6 +136,10 @@ fun TranscriptionSheetContent(
     onPlayAudioClick: () -> Unit,
     onSeekAudio: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** Under the title; null shows the length of the audio once known. */
+    subtitle: String? = null,
+    /** Offered under a result, e.g. for a saved transcription; null hides it. */
+    onDelete: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -152,9 +157,10 @@ fun TranscriptionSheetContent(
             // Which voice message this is: the app it came from and, once known, its length.
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(text = title, style = MaterialTheme.typography.titleLarge)
-                if (playback.durationMs > 0) {
+                val shownSubtitle = subtitle ?: playback.durationMs.takeIf { it > 0 }?.let(::formatPlaybackTime)
+                if (shownSubtitle != null) {
                     Text(
-                        text = formatPlaybackTime(playback.durationMs),
+                        text = shownSubtitle,
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -269,6 +275,14 @@ fun TranscriptionSheetContent(
                         onSeekAudio = onSeekAudio,
                         onClose = onClose
                     )
+                }
+            }
+
+            if (onDelete != null && uiState.isFinal) {
+                TextButton(onClick = onDelete, modifier = Modifier.padding(top = 4.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Elimina")
                 }
             }
         }

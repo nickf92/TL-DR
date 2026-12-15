@@ -73,4 +73,11 @@ class HistoryHomeTest {
         assertEquals(listOf(1L, 3L), visibleHistory(items, "cinema", emptySet()).map { it.id })
         assertEquals(listOf(3L), visibleHistory(items, "cinema", setOf(1L)).map { it.id })
     }
+
+    @Test
+    fun `the opened transcription shows its length and words`() {
+        assertEquals("0:47 · 12 parole", historyDetailSubtitle(47, "Ciao! Domani alle sei non riesco a passare, ho una riunione lunga"))
+        assertEquals("1 parola", historyDetailSubtitle(0, " Ciao "))
+        assertEquals("0:03 · 0 parole", historyDetailSubtitle(3, ""))
+    }
 }

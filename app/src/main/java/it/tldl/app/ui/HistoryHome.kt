@@ -82,6 +82,15 @@ fun historyDate(timestampMs: Long, nowMs: Long, zone: ZoneId = ZoneId.systemDefa
 fun historyDuration(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
+/** Under the date of an opened transcription: "0:47 · 82 parole". */
+fun historyDetailSubtitle(durationSeconds: Int, text: String): String {
+    val words = text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    return listOfNotNull(
+        historyDuration(durationSeconds).takeIf { durationSeconds > 0 },
+        if (words == 1) "1 parola" else "$words parole",
+    ).joinToString(" · ")
+}
+
 /** A saved transcription: tap to open it, copy its text, or delete it from the menu. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

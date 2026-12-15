@@ -18,25 +18,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -59,19 +53,21 @@ import it.tldl.app.ui.HistoryItemCard
 import it.tldl.app.ui.HistoryOffRow
 import it.tldl.app.ui.HistoryProblemCard
 import it.tldl.app.ui.HomeNotice
+import it.tldl.app.core.service.TranscriptionState
 import it.tldl.app.ui.ModelItemState
+import it.tldl.app.ui.SheetPlayback
+import it.tldl.app.ui.TranscriptionSheetContent
+import it.tldl.app.ui.historyDate
+import it.tldl.app.ui.historyDetailSubtitle
+import it.tldl.app.ui.sheetUiState
 import it.tldl.app.ui.WelcomeCard
 import it.tldl.app.ui.homeNotice
 import it.tldl.app.ui.visibleHistory
 import it.tldl.app.ui.SettingsViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     companion object {
-        val DOUBLE_SPACE_REGEX = Regex("\\s+")
         /** Opens the settings, where the models are, instead of the history. */
         const val EXTRA_OPEN_SETTINGS = "open_settings"
     }
@@ -696,6 +692,7 @@ fun ModelItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     viewModel: SettingsViewModel,
@@ -812,160 +809,41 @@ fun HistoryScreen(
         )
     }
 
+    // An opened transcription: the same sheet as a shared voice message, without the audio.
     selectedDetailItem?.let { item ->
-        val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
-        val formattedDate = remember(item.timestampMs) { dateFormat.format(Date(item.timestampMs)) }
-        val wordCount = remember(item.transcribedText) {
-            if (item.transcribedText.isBlank()) 0
-            else item.transcribedText.trim().split(MainActivity.DOUBLE_SPACE_REGEX).size
-        }
-        val charCount = remember(item.transcribedText) { item.transcribedText.length }
-
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { selectedDetailItem = null },
-            icon = {
-                Icon(
-                    Icons.Default.GraphicEq,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Trascrizione Vocale",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            TranscriptionSheetContent(
+                title = historyDate(item.timestampMs, nowMs),
+                subtitle = historyDetailSubtitle(item.durationSeconds, item.transcribedText),
+                uiState = sheetUiState(TranscriptionState.Success(item.transcribedText)),
+                playback = SheetPlayback(),
+                onCopyClick = { text ->
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Trascrizione Vocale", text))
+                },
+                onShareClick = { text ->
+                    val sendIntent = android.content.Intent().apply {
+                        action = android.content.Intent.ACTION_SEND
+                        putExtra(android.content.Intent.EXTRA_TEXT, text)
+                        type = "text/plain"
+                    }
+                    context.startActivity(android.content.Intent.createChooser(sendIntent, "Condividi trascrizione"))
+                },
+                onClose = { selectedDetailItem = null },
+                onCancelClick = {},
+                onChooseModel = {},
+                onPlayAudioClick = {},
+                onSeekAudio = {},
+                onDelete = {
+                    selectedDetailItem = null
+                    deleteWithUndo(item)
                 }
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text("$wordCount parole") },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text("$charCount caratteri") },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        )
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 280.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp)
-                        ) {
-                            SelectionContainer {
-                                Text(
-                                    text = item.transcribedText.ifEmpty { "Nessun testo presente." },
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    // ACTION ROW 1: Copia e Condividi (Equal Weight)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                val sendIntent = android.content.Intent().apply {
-                                    action = android.content.Intent.ACTION_SEND
-                                    putExtra(android.content.Intent.EXTRA_TEXT, item.transcribedText)
-                                    type = "text/plain"
-                                }
-                                context.startActivity(android.content.Intent.createChooser(sendIntent, "Condividi trascrizione"))
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Condividi")
-                        }
-
-                        Button(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("Trascrizione Vocale", item.transcribedText)
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Testo copiato negli appunti!", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Copia")
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    // ACTION ROW 2: Elimina (Destructive) e Chiudi
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(
-                            onClick = {
-                                viewModel.deleteHistoryItem(item.id)
-                                selectedDetailItem = null
-                                Toast.makeText(context, "Trascrizione eliminata", Toast.LENGTH_SHORT).show()
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Elimina")
-                        }
-
-                        TextButton(onClick = { selectedDetailItem = null }) {
-                            Text("Chiudi")
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = null
-        )
+            )
+        }
     }
 
     Column(
