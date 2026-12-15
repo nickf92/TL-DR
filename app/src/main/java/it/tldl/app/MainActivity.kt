@@ -434,6 +434,12 @@ fun HistoryScreen(
 
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    // Read here, where they follow configuration changes, for the callbacks below.
+    val deletedText = stringResource(R.string.history_deleted)
+    val undoText = stringResource(R.string.action_cancel)
+    val copiedText = stringResource(R.string.text_copied)
+    val clipLabel = stringResource(R.string.clip_label_transcription)
+    val shareTitle = stringResource(R.string.share_transcription)
 
     val filteredItems = remember(historyItems, searchQuery, pendingDeletes) {
         visibleHistory(historyItems, searchQuery, pendingDeletes)
@@ -447,8 +453,8 @@ fun HistoryScreen(
             var undone = false
             try {
                 undone = snackbarHostState.showSnackbar(
-                    message = context.getString(R.string.history_deleted),
-                    actionLabel = context.getString(R.string.action_cancel),
+                    message = deletedText,
+                    actionLabel = undoText,
                     duration = SnackbarDuration.Short
                 ) == SnackbarResult.ActionPerformed
             } finally {
@@ -540,14 +546,14 @@ fun HistoryScreen(
                 uiState = sheetUiState(TranscriptionState.Success(item.transcribedText)),
                 playback = SheetPlayback(),
                 // The sheet confirms the copy where Android does not.
-                onCopyClick = { text -> copyText(context, context.getString(R.string.clip_label_transcription), text) },
+                onCopyClick = { text -> copyText(context, clipLabel, text) },
                 onShareClick = { text ->
                     val sendIntent = android.content.Intent().apply {
                         action = android.content.Intent.ACTION_SEND
                         putExtra(android.content.Intent.EXTRA_TEXT, text)
                         type = "text/plain"
                     }
-                    context.startActivity(android.content.Intent.createChooser(sendIntent, context.getString(R.string.share_transcription)))
+                    context.startActivity(android.content.Intent.createChooser(sendIntent, shareTitle))
                 },
                 onClose = { selectedDetailItem = null },
                 onCancelClick = {},
@@ -637,8 +643,8 @@ fun HistoryScreen(
                         nowMs = nowMs,
                         onItemClick = { selectedDetailItem = it },
                         onCopyClick = { text ->
-                            if (copyText(context, context.getString(R.string.clip_label_transcription), text)) {
-                                coroutineScope.launch { snackbarHostState.showSnackbar(context.getString(R.string.text_copied)) }
+                            if (copyText(context, clipLabel, text)) {
+                                coroutineScope.launch { snackbarHostState.showSnackbar(copiedText) }
                             }
                         },
                         onDeleteClick = { deleteWithUndo(it) }
