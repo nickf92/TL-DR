@@ -53,10 +53,6 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-        jniLibs {
-            pickFirsts += "**/libonnxruntime.so"
-            pickFirsts += "**/libonnxruntime4j_jni.so"
-        }
     }
 }
 
@@ -85,7 +81,6 @@ dependencies {
     implementation(libs.smart.exception)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.okhttp)
-    implementation(libs.onnxruntime.android)
 
     // Unit Testing
     testImplementation(libs.junit)
