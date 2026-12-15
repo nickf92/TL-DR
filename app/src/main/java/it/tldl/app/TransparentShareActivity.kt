@@ -10,7 +10,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,6 +23,7 @@ import it.tldl.app.ui.TranscriptionBottomSheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -74,6 +77,22 @@ class TransparentShareActivity : ComponentActivity() {
             it.tldl.app.ui.theme.TLDLTheme {
                 val state by TranscriptionService.state.collectAsState()
                 var isAudioPlaying by remember { mutableStateOf(false) }
+                var playbackPositionMs by remember { mutableLongStateOf(0L) }
+                var playbackDurationMs by remember { mutableLongStateOf(0L) }
+
+                // Follows the player while it plays; once paused or finished, keeps the last position.
+                LaunchedEffect(isAudioPlaying) {
+                    do {
+                        activeMediaPlayer?.let { player ->
+                            val duration = player.duration.toLong()
+                            val position = player.currentPosition.toLong()
+                            playbackDurationMs = duration
+                            // At the end the player rewinds: don't leave a full bar behind.
+                            playbackPositionMs = if (!isAudioPlaying && position >= duration - 200) 0L else position
+                        }
+                        if (isAudioPlaying) delay(200)
+                    } while (isAudioPlaying)
+                }
 
                 val progressPercent = when (state) {
                     is TranscriptionState.Transcribing -> (state as TranscriptionState.Transcribing).progress
@@ -97,6 +116,8 @@ class TransparentShareActivity : ComponentActivity() {
                     isFinished = isFinished,
                     isPlayingAudio = isAudioPlaying,
                     isAudioAvailable = audioFile != null,
+                    playbackPositionMs = playbackPositionMs,
+                    playbackDurationMs = playbackDurationMs,
                     onCopyClick = { textToCopy ->
                         copyToClipboard(textToCopy)
                     },
@@ -174,7 +195,9 @@ class TransparentShareActivity : ComponentActivity() {
                 val newPlayer = android.media.MediaPlayer().apply {
                     setDataSource(file.absolutePath)
                     prepare()
-                    setOnCompletionListener {
+                    setOnCompletionListener { finished ->
+                        // Back to the start: the progress bar hides and Play restarts the audio.
+                        finished.seekTo(0)
                         onStateChanged(false)
                     }
                     start()

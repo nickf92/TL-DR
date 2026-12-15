@@ -36,6 +36,8 @@ fun TranscriptionBottomSheet(
     isFinished: Boolean,
     isPlayingAudio: Boolean = false,
     isAudioAvailable: Boolean = false,
+    playbackPositionMs: Long = 0,
+    playbackDurationMs: Long = 0,
     onCopyClick: (String) -> Unit,
     onShareClick: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -220,25 +222,38 @@ fun TranscriptionBottomSheet(
                                 }
                             }
 
-                            if (isPlayingAudio) {
+                            // Where the playback is: shown while playing and while paused midway.
+                            if (isAudioAvailable && (isPlayingAudio || playbackPositionMs > 0)) {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                LinearProgressIndicator(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(3.dp),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LinearProgressIndicator(
+                                        progress = { playbackFraction(playbackPositionMs, playbackDurationMs) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(3.dp),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "${formatPlaybackTime(playbackPositionMs)} / ${formatPlaybackTime(playbackDurationMs)}",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // The original audio, while this sheet still owns it.
-                            if (isAudioAvailable) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                            // PRIMARY ACTION ROW: Condividi & Copia
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // The original audio, while this sheet still owns it.
+                                if (isAudioAvailable) {
                                     FilledTonalIconButton(onClick = onPlayAudioClick) {
                                         Icon(
                                             imageVector = if (isPlayingAudio) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -247,15 +262,6 @@ fun TranscriptionBottomSheet(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
-                            }
-
-                            // PRIMARY ACTION ROW: Condividi & Copia
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
                                 OutlinedButton(
                                     onClick = { onShareClick(displayText) },
                                     modifier = Modifier.weight(1f)
@@ -293,4 +299,14 @@ fun TranscriptionBottomSheet(
             )
         }
     }
+}
+
+/** Share of the audio already played, in 0..1. */
+internal fun playbackFraction(positionMs: Long, durationMs: Long): Float =
+    if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+
+/** "m:ss" for the playback position and length. */
+internal fun formatPlaybackTime(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0) / 1000)
+    return String.format(java.util.Locale.ROOT, "%d:%02d", totalSeconds / 60, totalSeconds % 60)
 }
