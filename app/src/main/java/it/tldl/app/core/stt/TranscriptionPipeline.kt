@@ -2,6 +2,7 @@ package it.tldl.app.core.stt
 
 import it.tldl.app.core.audio.AudioProcessor
 import it.tldl.app.core.database.HistoryRepository
+import it.tldl.app.core.service.MissingModelException
 import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -37,16 +38,17 @@ class TranscriptionPipeline(
             onProgress(TranscriptionState.Decoding)
 
             val model = modelManager.getActiveModel()
-                ?: throw IllegalStateException("Nessun modello scaricato. Apri l'app per scaricare un modello.")
+                ?: throw MissingModelException("Nessun modello scaricato. Apri l'app per scaricare un modello.")
 
             val modelPath = modelManager.getModelPath(model.id)
-                ?: throw IllegalStateException("Modello ${model.name} non scaricato. Scaricalo nelle impostazioni.")
+                ?: throw MissingModelException("Modello ${model.name} non scaricato. Scaricalo nelle impostazioni.")
 
-            onProgress(TranscriptionState.Transcribing(10, "Caricamento ${model.name} in RAM..."))
+            // The text of Transcribing is always transcribed speech: none yet while the model loads.
+            onProgress(TranscriptionState.Transcribing(10, ""))
             val language = modelManager.getTranscriptionLanguage()
             sttEngine.initialize(modelPath, language, model.type)
             job?.ensureActive()
-            onProgress(TranscriptionState.Transcribing(20, "Modello pronto in RAM. Avvio trascrizione..."))
+            onProgress(TranscriptionState.Transcribing(20, ""))
 
             // Decoding and transcription run side by side and pass the audio in blocks: at most
             // PCM_BUFFER_BLOCKS wait between them, whatever the length of the file.
@@ -77,7 +79,7 @@ class TranscriptionPipeline(
 
             // The rule-based cleaner is tuned for Italian.
             val finalResult = if (modelManager.isTextCleanerEnabled() && language == "it") {
-                onProgress(TranscriptionState.Transcribing(98, "Pulizia testo con Post-Processor..."))
+                onProgress(TranscriptionState.Transcribing(98, rawResult))
                 textCleaner.cleanText(rawResult)
             } else {
                 rawResult

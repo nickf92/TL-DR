@@ -1,6 +1,7 @@
 package it.tldl.app.core.stt
 
 import it.tldl.app.core.audio.AudioProcessor
+import it.tldl.app.core.service.MissingModelException
 import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -83,8 +84,43 @@ class TranscriptionPipelineTest {
             caughtException = e
         }
 
-        assertTrue(caughtException is IllegalStateException)
+        assertTrue(caughtException is MissingModelException)
         assertTrue(fakeSttEngine.isReleased)
+    }
+
+    @Test
+    fun `a chosen model whose files are missing is a missing model too`() = runTest {
+        modelManager.setSelectedModel("whisper-small")
+
+        var caughtException: Exception? = null
+        try {
+            TranscriptionPipeline(
+                audioProcessor = FakeAudioProcessor(),
+                sttEngine = FakeSpeechToTextEngine(),
+                modelManager = modelManager
+            ).execute(testAudioFile) {}
+        } catch (e: Exception) {
+            caughtException = e
+        }
+
+        assertTrue(caughtException is MissingModelException)
+    }
+
+    @Test
+    fun `progress carries only transcribed speech, never status messages`() = runTest {
+        installWhisperBase()
+        modelManager.setTextCleanerEnabled(true)
+        val states = mutableListOf<TranscriptionState>()
+
+        TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = FakeSpeechToTextEngine("ehm ciao"),
+            modelManager = modelManager
+        ).execute(testAudioFile) { states += it }
+
+        val texts = states.filterIsInstance<TranscriptionState.Transcribing>().map { it.partialText }
+        assertTrue(texts.all { it.isEmpty() || it == "ehm ciao" })
+        assertEquals("ehm ciao", texts.last())
     }
 
     private fun installWhisperBase() = installModel("whisper-base")

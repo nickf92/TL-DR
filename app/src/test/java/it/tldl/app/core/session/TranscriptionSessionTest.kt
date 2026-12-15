@@ -1,5 +1,7 @@
 package it.tldl.app.core.session
 
+import it.tldl.app.core.service.ErrorReason
+import it.tldl.app.core.service.MissingModelException
 import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -199,6 +201,21 @@ class TranscriptionSessionTest {
 
         assertEquals(TranscriptionState.Error("Nessun modello scaricato"), session.observe(id)!!.value)
         assertFalse(session.busy.value)
+    }
+
+    @Test
+    fun `a missing model ends in an error the sheet can recognise`() = runTest {
+        val session = TranscriptionSession(sessionScope(), transcriber = { _, _ ->
+            throw MissingModelException("Nessun modello scaricato")
+        })
+
+        val id = session.submit { audio("a") }
+        advanceUntilIdle()
+
+        assertEquals(
+            TranscriptionState.Error("Nessun modello scaricato", ErrorReason.NO_MODEL),
+            session.observe(id)!!.value
+        )
     }
 
     @Test
