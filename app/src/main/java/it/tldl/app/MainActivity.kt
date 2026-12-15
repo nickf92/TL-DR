@@ -59,6 +59,7 @@ import it.tldl.app.ui.historyDate
 import it.tldl.app.ui.historyDetailSubtitle
 import it.tldl.app.ui.sheetUiState
 import it.tldl.app.ui.WelcomeCard
+import it.tldl.app.ui.Wordmark
 import it.tldl.app.ui.homeNotice
 import it.tldl.app.ui.visibleHistory
 import it.tldl.app.ui.SettingsViewModel
@@ -144,7 +145,10 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("TL;DL") },
+                    title = {
+                        // The name drawn as in the app icon.
+                        Wordmark()
+                    },
                     actions = {
                         IconButton(onClick = { isSettingsOpen = true }) {
                             Icon(
