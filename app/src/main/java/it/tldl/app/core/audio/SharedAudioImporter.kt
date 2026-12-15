@@ -42,4 +42,28 @@ object SharedAudioImporter {
             throw if (e is IOException) e else IOException(e.message, e)
         }
     }
+
+    /** How long a copied audio may stay in the cache once nobody plays it back. */
+    const val ORPHAN_MAX_AGE_MS = 60 * 60 * 1000L
+
+    /**
+     * The copied audio at [path], only if this importer wrote it: the share activity is exported,
+     * so a path from an intent must never reach a file outside the copies in the cache.
+     */
+    fun ownedAudio(cacheDir: File, path: String?): File? {
+        if (path.isNullOrEmpty()) return null
+        val file = File(path)
+        val inCache = file.canonicalFile.parentFile == cacheDir.canonicalFile
+        return if (inCache && file.name.startsWith(CACHE_PREFIX)) file else null
+    }
+
+    /**
+     * Deletes the copies older than [maxAgeMs]: left by a sheet closed during the transcription
+     * or by a killed process.
+     */
+    fun deleteOrphans(cacheDir: File, now: Long = System.currentTimeMillis(), maxAgeMs: Long = ORPHAN_MAX_AGE_MS): Int {
+        val stale = cacheDir.listFiles { f -> f.isFile && f.name.startsWith(CACHE_PREFIX) && now - f.lastModified() > maxAgeMs }
+            ?: return 0
+        return stale.count { it.delete() }
+    }
 }

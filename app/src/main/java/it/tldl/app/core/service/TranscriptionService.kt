@@ -30,6 +30,8 @@ class TranscriptionService : Service() {
     private lateinit var modelManager: ModelManager
     private val textCleaner = LocalTextCleaner()
     private var currentTranscriptionJob: Job? = null
+    /** The audio being transcribed, handed to the sheet reopened from the notification. */
+    private var currentAudioPath: String? = null
 
     /** Guards the engine: one transcription at a time, never released while one runs. */
     private val engineMutex = Mutex()
@@ -92,6 +94,7 @@ class TranscriptionService : Service() {
                 val notification = buildNotification(0, "Preparazione trascrizione...")
                 startForeground(NOTIFICATION_ID, notification)
 
+                currentAudioPath = audioPath
                 if (audioPath != null) {
                     startTranscription(File(audioPath))
                 } else {
@@ -138,7 +141,9 @@ class TranscriptionService : Service() {
                     modelManager = modelManager,
                     textCleaner = textCleaner,
                     historyRepository = historyRepo,
-                    releaseEngineAfterUse = false
+                    releaseEngineAfterUse = false,
+                    // The share sheet owns the audio: it plays it back and deletes it when closed.
+                    deleteInputAfterUse = false
                 )
 
                 engineMutex.withLock {
@@ -205,6 +210,7 @@ class TranscriptionService : Service() {
     private fun buildNotification(progress: Int, statusText: String, isFinished: Boolean = false): Notification {
         val openIntent = Intent(this, it.tldl.app.TransparentShareActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            currentAudioPath?.let { putExtra(EXTRA_AUDIO_PATH, it) }
         }
         val pendingIntent = android.app.PendingIntent.getActivity(
             this,

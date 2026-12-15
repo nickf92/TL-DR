@@ -12,7 +12,9 @@ class TranscriptionPipeline(
     private val textCleaner: TextCleanerEngine = LocalTextCleaner(),
     private val historyRepository: HistoryRepository? = null,
     /** false keeps the model in memory for the next audio: the caller then releases the engine. */
-    private val releaseEngineAfterUse: Boolean = true
+    private val releaseEngineAfterUse: Boolean = true,
+    /** false leaves the audio to its owner, e.g. the share sheet that plays it back. */
+    private val deleteInputAfterUse: Boolean = true
 ) {
 
     suspend fun execute(
@@ -62,7 +64,7 @@ class TranscriptionPipeline(
             return finalResult
         } finally {
             if (releaseEngineAfterUse) sttEngine.release()
-            if (audioFile.exists()) {
+            if (deleteInputAfterUse && audioFile.exists()) {
                 audioFile.delete()
             }
         }

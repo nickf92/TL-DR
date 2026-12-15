@@ -192,4 +192,48 @@ class TranscriptionPipelineTest {
 
         assertTrue(fakeSttEngine.isReleased)
     }
+
+    @Test
+    fun `execute deletes the audio by default`() = runTest {
+        installWhisperBase()
+
+        TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = FakeSpeechToTextEngine(),
+            modelManager = modelManager
+        ).execute(testAudioFile) {}
+
+        assertFalse(testAudioFile.exists())
+    }
+
+    @Test
+    fun `execute leaves the audio to its owner for playback`() = runTest {
+        installWhisperBase()
+
+        TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = FakeSpeechToTextEngine(),
+            modelManager = modelManager,
+            deleteInputAfterUse = false
+        ).execute(testAudioFile) {}
+
+        assertTrue(testAudioFile.exists())
+    }
+
+    @Test
+    fun `execute keeps the audio for its owner also when the transcription fails`() = runTest {
+        // No model installed: the pipeline throws.
+        try {
+            TranscriptionPipeline(
+                audioProcessor = FakeAudioProcessor(),
+                sttEngine = FakeSpeechToTextEngine(),
+                modelManager = modelManager,
+                deleteInputAfterUse = false
+            ).execute(testAudioFile) {}
+        } catch (e: IllegalStateException) {
+            // expected
+        }
+
+        assertTrue(testAudioFile.exists())
+    }
 }

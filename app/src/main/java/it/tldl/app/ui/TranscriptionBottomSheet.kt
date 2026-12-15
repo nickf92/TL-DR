@@ -1,6 +1,5 @@
 package it.tldl.app.ui
 
-import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
@@ -10,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -26,14 +24,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import it.tldl.app.core.stt.LocalTextCleaner
-import it.tldl.app.core.stt.ModelManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +35,7 @@ fun TranscriptionBottomSheet(
     transcribedText: String,
     isFinished: Boolean,
     isPlayingAudio: Boolean = false,
+    isAudioAvailable: Boolean = false,
     onCopyClick: (String) -> Unit,
     onShareClick: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -50,11 +44,7 @@ fun TranscriptionBottomSheet(
     onPlayAudioClick: () -> Unit = {},
     onOpenApp: () -> Unit = {}
 ) {
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val modelManager = remember { ModelManager(context) }
-    var isCleaned by remember { mutableStateOf(false) }
-    val textCleaner = remember { LocalTextCleaner() }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -69,10 +59,7 @@ fun TranscriptionBottomSheet(
         }
     }
 
-    // The pipeline already cleans the text when the cleaner is enabled: don't offer a second pass.
-    val isCleanedByPipeline = remember { modelManager.isTextCleanerEnabled() }
-    var cleanedText by remember(transcribedText) { mutableStateOf<String?>(null) }
-    val displayText = if (isCleaned) cleanedText ?: transcribedText else transcribedText
+    val displayText = transcribedText
 
     val animatedProgress by animateFloatAsState(
         targetValue = progressPercent / 100f,
@@ -221,7 +208,7 @@ fun TranscriptionBottomSheet(
                                         transitionSpec = {
                                             fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(150))
                                         },
-                                        label = "textCleanTransition"
+                                        label = "textTransition"
                                     ) { textToDisplay ->
                                         SelectionContainer {
                                             Text(
@@ -245,52 +232,23 @@ fun TranscriptionBottomSheet(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // UTILITY ROW: Text Cleaner & Audio Playback
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (!isCleanedByPipeline) {
-                                    FilterChip(
-                                        selected = isCleaned,
-                                        onClick = {
-                                            if (isCleaned) {
-                                                isCleaned = false
-                                                coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Testo originale ripristinato")
-                                                }
-                                            } else {
-                                                val source = transcribedText
-                                                coroutineScope.launch {
-                                                    val cleaned = cleanedText ?: withContext(Dispatchers.Default) {
-                                                        textCleaner.cleanText(source)
-                                                    }.also { cleanedText = it }
-                                                    isCleaned = true
-                                                    snackbarHostState.showSnackbar(
-                                                        if (cleaned == source) "Nessuna modifica necessaria" else "Pulizia applicata"
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        },
-                                        label = { Text(if (isCleaned) "Testo Pulito" else "Pulisci Testo") }
-                                    )
-                                } else {
-                                    Spacer(Modifier.width(1.dp))
+                            // The original audio, while this sheet still owns it.
+                            if (isAudioAvailable) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    FilledTonalIconButton(onClick = onPlayAudioClick) {
+                                        Icon(
+                                            imageVector = if (isPlayingAudio) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (isPlayingAudio) "Metti in pausa" else "Ascolta Audio"
+                                        )
+                                    }
                                 }
 
-                                FilledTonalIconButton(onClick = onPlayAudioClick) {
-                                    Icon(
-                                        imageVector = if (isPlayingAudio) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPlayingAudio) "Metti in pausa" else "Ascolta Audio"
-                                    )
-                                }
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
-
-                            Spacer(modifier = Modifier.height(12.dp))
 
                             // PRIMARY ACTION ROW: Condividi & Copia
                             Row(
