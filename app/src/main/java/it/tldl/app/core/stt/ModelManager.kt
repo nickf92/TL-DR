@@ -41,6 +41,16 @@ class ModelManager(private val context: Context) {
                 type = ModelType.WHISPER,
                 downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/",
                 requiredFiles = listOf("small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt")
+            ),
+            ModelInfo(
+                id = "parakeet-tdt-v3",
+                name = "Parakeet TDT v3 (25 lingue europee - Massima Precisione)",
+                ramRequiredMb = 1500,
+                sizeMb = 671,
+                category = ModelCategory.TRANSCRIPTION,
+                type = ModelType.PARAKEET,
+                downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/",
+                requiredFiles = listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
             )
         )
     }
