@@ -381,4 +381,34 @@ class TranscriptionPipelineTest {
 
         assertEquals("Errore: Motore non inizializzato", result)
     }
+
+    @Test
+    fun `the history gets the real length of the audio`() = runTest {
+        installWhisperBase()
+        val history = io.mockk.mockk<it.tldl.app.core.database.HistoryRepository>(relaxed = true)
+        val decoder = object : AudioProcessor() {
+            override suspend fun decode(file: File, onTotalSamples: (Long) -> Unit, sink: suspend (ShortArray) -> Unit) {
+                // 95 s of audio, though the file declared 100 s.
+                onTotalSamples(100L * 16000)
+                repeat(95) { sink(ShortArray(16000)) }
+            }
+        }
+
+        TranscriptionPipeline(
+            audioProcessor = decoder,
+            sttEngine = FakeSpeechToTextEngine(),
+            modelManager = modelManager,
+            historyRepository = history
+        ).execute(testAudioFile) {}
+
+        io.mockk.coVerify(exactly = 1) { history.saveTranscription(any(), any(), 95) }
+    }
+
+    @Test
+    fun `duration rounds to the nearest second`() {
+        assertEquals(0, durationSeconds(0))
+        assertEquals(0, durationSeconds(7_999))
+        assertEquals(1, durationSeconds(8_000))
+        assertEquals(61, durationSeconds(61L * 16000 + 100))
+    }
 }
