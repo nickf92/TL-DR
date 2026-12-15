@@ -22,6 +22,17 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Committed debug key: every debug APK (CI or local) is signed the same way,
+            // so a new one installs over the previous one without uninstalling.
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             // x86_64 runs the app on the emulator.
