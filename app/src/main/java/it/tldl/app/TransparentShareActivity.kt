@@ -63,6 +63,7 @@ class TransparentShareActivity : ComponentActivity() {
 
         if (savedInstanceState == null && requestId == null && audioUri != null) {
             requestId = submit(audioUri)
+            ShareShortcuts.reportUsed(this)
         }
 
         val requestState: StateFlow<TranscriptionState> = requestId?.let { session.observe(it) }
