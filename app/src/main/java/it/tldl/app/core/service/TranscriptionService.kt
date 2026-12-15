@@ -24,7 +24,7 @@ class TranscriptionService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     
     private val audioProcessor = AudioProcessor()
-    private val sttEngine = SherpaOnnxEngine()
+    private lateinit var sttEngine: SherpaOnnxEngine
     private lateinit var modelManager: ModelManager
     private val textCleaner = LocalTextCleaner()
     private var currentTranscriptionJob: Job? = null
@@ -44,6 +44,7 @@ class TranscriptionService : Service() {
         super.onCreate()
         createNotificationChannel()
         modelManager = ModelManager(this)
+        sttEngine = SherpaOnnxEngine(assets)
     }
 
     override fun onDestroy() {
