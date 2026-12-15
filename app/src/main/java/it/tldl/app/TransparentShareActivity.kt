@@ -111,14 +111,24 @@ class TransparentShareActivity : ComponentActivity() {
                 }
 
                 val isFinished = state.isTerminal
+                // Read again at every state change: the audio is ready once copied.
+                val isAudioAvailable = requestId?.let { id -> session.audioOf(id) } != null
+
+                // Open the audio as soon as it is there: the slider shows its length before Play.
+                LaunchedEffect(isAudioAvailable) {
+                    if (isAudioAvailable) {
+                        preparedPlayer { isAudioPlaying = false }?.let { player ->
+                            playbackDurationMs = player.duration.toLong()
+                        }
+                    }
+                }
 
                 TranscriptionBottomSheet(
                     progressPercent = progressPercent,
                     transcribedText = transcribedText,
                     isFinished = isFinished,
                     isPlayingAudio = isAudioPlaying,
-                    // Read again at every state change: the audio is ready once copied.
-                    isAudioAvailable = requestId?.let { id -> session.audioOf(id) } != null,
+                    isAudioAvailable = isAudioAvailable,
                     playbackPositionMs = playbackPositionMs,
                     playbackDurationMs = playbackDurationMs,
                     onCopyClick = { textToCopy ->
@@ -176,39 +186,47 @@ class TransparentShareActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The player for this request's audio, prepared but not started, so the
+     * slider knows the length and can seek before the first Play. Null while
+     * the audio is not there yet or cannot be opened.
+     */
+    private fun preparedPlayer(onCompleted: () -> Unit): android.media.MediaPlayer? {
+        activeMediaPlayer?.let { return it }
+        val file = requestId?.let { session.audioOf(it) } ?: return null
+        return try {
+            android.media.MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                prepare()
+                setOnCompletionListener { finished ->
+                    // Back to the start: Play restarts the audio.
+                    finished.seekTo(0)
+                    onCompleted()
+                }
+            }.also { activeMediaPlayer = it }
+        } catch (e: Exception) {
+            android.util.Log.e("TransparentShareActivity", "Cannot open the audio file", e)
+            null
+        }
+    }
+
     private fun toggleAudioPlayback(onStateChanged: (Boolean) -> Unit) {
-        val file = requestId?.let { session.audioOf(it) }
-        if (file == null) {
-            Toast.makeText(this, "File audio non disponibile", Toast.LENGTH_SHORT).show()
+        val player = preparedPlayer { onStateChanged(false) }
+        if (player == null) {
+            Toast.makeText(this, "Impossibile riprodurre l'audio", Toast.LENGTH_SHORT).show()
             onStateChanged(false)
             return
         }
 
         try {
-            val player = activeMediaPlayer
-            if (player != null) {
-                if (player.isPlaying) {
-                    player.pause()
-                    onStateChanged(false)
-                } else {
-                    if (player.currentPosition >= player.duration - 100) {
-                        player.seekTo(0)
-                    }
-                    player.start()
-                    onStateChanged(true)
-                }
+            if (player.isPlaying) {
+                player.pause()
+                onStateChanged(false)
             } else {
-                val newPlayer = android.media.MediaPlayer().apply {
-                    setDataSource(file.absolutePath)
-                    prepare()
-                    setOnCompletionListener { finished ->
-                        // Back to the start: the progress bar hides and Play restarts the audio.
-                        finished.seekTo(0)
-                        onStateChanged(false)
-                    }
-                    start()
+                if (player.currentPosition >= player.duration - 100) {
+                    player.seekTo(0)
                 }
-                activeMediaPlayer = newPlayer
+                player.start()
                 onStateChanged(true)
             }
         } catch (e: Exception) {
