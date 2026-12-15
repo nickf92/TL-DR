@@ -11,6 +11,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      apk-name: ${{ steps.apk.outputs.name }}
+      apk-url: ${{ steps.upload.outputs.artifact-url }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -25,4 +28,73 @@ jobs:
         uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
 
       - name: Verify debug and release builds
-        run: ./gradlew testDebugUnitTest lintDebug assembleRelease
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
+
+      - name: Name the debug APK
+        id: apk
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          source="${PR_NUMBER:+pr$PR_NUMBER}"
+          name="tldl-debug-${source:-main}-${SHA::7}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the debug APK
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.name }}
+          archive: false
+          retention-days: 14
+
+  # Separate job: the write token never runs the repository's code.
+  share-debug-apk:
+    needs: verify
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      APK_NAME: ${{ needs.verify.outputs.apk-name }}
+      APK_URL: ${{ needs.verify.outputs.apk-url }}
+    steps:
+      - name: Comment the download link on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker='<!-- debug-apk -->'
+          body="$marker
+          📱 **APK di debug** per ${SHA::7}: [$APK_NAME]($APK_URL)
+
+          Apri il link dal telefono con l'account GitHub collegato: scarica direttamente l'APK (niente zip). Scade dopo 14 giorni."
+          id=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq "[.[] | select(.body | startswith(\"$marker\"))][0].id // empty")
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body"
+          else
+            gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" -f body="$body"
+          fi
+
+      - name: Download the debug APK
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.verify.outputs.apk-name }}
+
+      - name: Publish the debug APK of main as the debug-main pre-release
+        if: github.event_name == 'push'
+        run: |
+          cp "$APK_NAME" tldl-debug.apk
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug-main" -f sha="$GITHUB_SHA" -F force=true \
+            || gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/debug-main -f sha="$GITHUB_SHA"
+          notes="APK di debug dell'ultimo commit di main (${GITHUB_SHA::7}). Si aggiorna a ogni push."
+          gh release edit debug-main --notes "$notes" \
+            || gh release create debug-main --prerelease --title "Debug main" --notes "$notes"
+          gh release upload debug-main tldl-debug.apk --clobber
