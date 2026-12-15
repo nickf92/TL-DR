@@ -12,8 +12,11 @@ class DatabaseSchemaTest {
 
     private val schemaDir = File("schemas/${AppDatabase::class.java.name}")
 
-    private fun currentVersion(): Int =
-        AppDatabase::class.java.getAnnotation(androidx.room.Database::class.java)!!.version
+    /** The version in @Database, which is not kept at runtime: read from the source. */
+    private fun currentVersion(): Int {
+        val source = File("src/main/java/it/tldl/app/core/database/AppDatabase.kt").readText()
+        return Regex("""version\s*=\s*(\d+)""").find(source)!!.groupValues[1].toInt()
+    }
 
     @Test
     fun `the schema of every version up to the current one is committed`() {
@@ -28,7 +31,7 @@ class DatabaseSchemaTest {
 
     @Test
     fun `the database exports its schema`() {
-        val database = AppDatabase::class.java.getAnnotation(androidx.room.Database::class.java)!!
-        assertTrue(database.exportSchema)
+        val source = File("src/main/java/it/tldl/app/core/database/AppDatabase.kt").readText()
+        assertTrue(source.contains("exportSchema = true"))
     }
 }
