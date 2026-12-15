@@ -72,6 +72,11 @@ android {
         compose = true
     }
 
+    // Robolectric reads the app's res/ (ShareShortcutsTest: shortcuts.xml, launcher icon).
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
