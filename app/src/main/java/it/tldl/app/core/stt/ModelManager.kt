@@ -64,6 +64,15 @@ class ModelManager(private val context: Context) {
         prefs.edit().putBoolean("enable_text_cleaner", enabled).apply()
     }
 
+    /** Whisper language code; an empty string lets Whisper detect the language. */
+    fun getTranscriptionLanguage(): String {
+        return prefs.getString("transcription_language", DEFAULT_TRANSCRIPTION_LANGUAGE) ?: DEFAULT_TRANSCRIPTION_LANGUAGE
+    }
+
+    fun setTranscriptionLanguage(language: String) {
+        prefs.edit().putString("transcription_language", language).apply()
+    }
+
     fun getSelectedModelId(): String? {
         return prefs.getString("selected_model_id", null)
     }
@@ -110,3 +119,15 @@ class ModelManager(private val context: Context) {
         return RamCalculator.selectSmartDefaultModel(downloaded, freeRam) ?: downloaded.first()
     }
 }
+
+const val DEFAULT_TRANSCRIPTION_LANGUAGE = "it"
+
+/** Languages offered in the settings: Whisper code to display name. */
+val TRANSCRIPTION_LANGUAGES = listOf(
+    "" to "Rilevamento automatico",
+    "it" to "Italiano",
+    "en" to "Inglese",
+    "es" to "Spagnolo",
+    "fr" to "Francese",
+    "de" to "Tedesco"
+)
