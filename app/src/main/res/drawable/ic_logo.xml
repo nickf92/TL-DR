@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Logo TL;DL per la barra in alto della home: stesso disegno dell'icona dell'app
+  (ic_launcher_foreground), ritagliato attorno al glifo, su un quadrato arrotondato.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="76"
+    android:viewportHeight="76">
+
+    <path
+        android:fillColor="#0E1A15"
+        android:pathData="M16,0 h44 a16,16 0 0 1 16,16 v44 a16,16 0 0 1 -16,16 h-44 a16,16 0 0 1 -16,-16 v-44 a16,16 0 0 1 16,-16 z" />
+
+    <group
+        android:translateX="-16"
+        android:translateY="-16">
+        <!-- T -->
+        <path
+            android:fillColor="#ECEFEA"
+            android:pathData="M21.5,45 h12 v4.2 h-3.9 v13.8 h-4.2 v-13.8 h-3.9 z" />
+        <!-- L -->
+        <path
+            android:fillColor="#ECEFEA"
+            android:pathData="M35,45 h4.2 v13.8 h5.3 v4.2 h-9.5 z" />
+        <!-- ";" parte alta: cursore di testo (I-beam) -->
+        <path
+            android:fillColor="#2ECC71"
+            android:pathData="M50.75,40.5 h7.5 v2.3 h-2.6 v7.9 h2.6 v2.3 h-7.5 v-2.3 h2.6 v-7.9 h-2.6 z" />
+        <!-- ";" parte bassa: play, baricentro sull'asse del cursore -->
+        <path
+            android:fillColor="#2ECC71"
+            android:pathData="M50.9,55.5 L61.4,61.5 L50.9,67.5 z" />
+        <!-- D (con occhiello) -->
+        <path
+            android:fillColor="#ECEFEA"
+            android:fillType="evenOdd"
+            android:pathData="M64.5,45 h4.2 a6.8,9 0 0 1 0,18 h-4.2 z M68.7,49.2 a2.6,4.8 0 0 1 0,9.6 z" />
+        <!-- L -->
+        <path
+            android:fillColor="#ECEFEA"
+            android:pathData="M77,45 h4.2 v13.8 h5.3 v4.2 h-9.5 z" />
+    </group>
+</vector>

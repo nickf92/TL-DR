@@ -29,9 +29,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -144,7 +146,18 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("TL;DL") },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Decorative: the name next to it already says what it is.
+                            Image(
+                                painter = painterResource(R.drawable.ic_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text("TL;DL")
+                        }
+                    },
                     actions = {
                         IconButton(onClick = { isSettingsOpen = true }) {
                             Icon(
