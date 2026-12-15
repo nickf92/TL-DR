@@ -225,11 +225,23 @@ class TransparentShareActivity : ComponentActivity() {
         if (isFinishing) requestId?.let { session.release(it) }
     }
 
+    /** The app that shared the audio, when Android tells it, for the notification title. */
+    private fun sharingAppName(): String? {
+        val packageName = referrer?.takeIf { it.scheme == "android-app" }?.host
+        return it.tldl.app.core.service.sourceAppLabel(packageName) { name ->
+            try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(name, 0)).toString()
+            } catch (e: Exception) {
+                null // not visible to this app
+            }
+        }
+    }
+
     /** Queues the shared audio in the session and keeps the process in the foreground for it. */
     private fun submit(uri: Uri): Long {
         val appContext = applicationContext
         val resolver = contentResolver
-        val id = session.submit {
+        val id = session.submit(source = sharingAppName()) {
             val target = SharedAudioImporter.cacheFileFor(appContext.cacheDir, resolver.getType(uri))
             SharedAudioImporter.import(resolver, uri, target)
         }

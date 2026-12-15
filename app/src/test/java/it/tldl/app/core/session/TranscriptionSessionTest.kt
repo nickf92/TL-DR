@@ -253,4 +253,15 @@ class TranscriptionSessionTest {
         assertNull(session.observe(42))
         assertNull(session.audioOf(42))
     }
+
+    @Test
+    fun `a request remembers the app that shared its audio`() = runTest {
+        val session = session(FakeTranscriber())
+
+        val id = session.submit(source = "WhatsApp") { audio("a") }
+        val other = session.submit { audio("b") }
+
+        assertEquals("WhatsApp", session.sourceOf(id))
+        assertNull(session.sourceOf(other))
+    }
 }

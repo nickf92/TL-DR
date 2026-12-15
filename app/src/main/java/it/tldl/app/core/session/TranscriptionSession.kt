@@ -32,7 +32,12 @@ class TranscriptionSession(
     private val audioMaxAgeMs: Long = AUDIO_MAX_AGE_MS,
 ) {
 
-    private class Request(val id: Long, val submittedAt: Long, val import: Deferred<Result<File>>) {
+    private class Request(
+        val id: Long,
+        val submittedAt: Long,
+        val source: String?,
+        val import: Deferred<Result<File>>,
+    ) {
         val state = MutableStateFlow<TranscriptionState>(TranscriptionState.Queued)
         var audio: File? = null
         var job: Job? = null
@@ -61,7 +66,7 @@ class TranscriptionSession(
      * right away, even while another request is running, because a shared content URI may stop
      * being readable once the sharing screen is gone.
      */
-    fun submit(import: suspend () -> File): Long {
+    fun submit(source: String? = null, import: suspend () -> File): Long {
         val request = synchronized(lock) {
             expireOldRequests()
             val id = nextId++
@@ -74,7 +79,7 @@ class TranscriptionSession(
                     Result.failure(e)
                 }
             }
-            Request(id, clock(), copy).also { requests[id] = it }
+            Request(id, clock(), source, copy).also { requests[id] = it }
         }
         request.import.start()
         _busy.value = true
@@ -85,6 +90,9 @@ class TranscriptionSession(
     /** The state of request [id], or null when this process does not know it (e.g. it was restarted). */
     fun observe(id: Long): StateFlow<TranscriptionState>? =
         synchronized(lock) { requests[id] }?.state?.asStateFlow()
+
+    /** The name of the app that shared the audio of request [id], when known. */
+    fun sourceOf(id: Long): String? = synchronized(lock) { requests[id] }?.source
 
     /** The copied audio of request [id], once it is ready and until it is released. */
     fun audioOf(id: Long): File? =
