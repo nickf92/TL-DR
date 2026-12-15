@@ -14,30 +14,23 @@ import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +47,12 @@ import it.tldl.app.ui.HistoryOffRow
 import it.tldl.app.ui.HistoryProblemCard
 import it.tldl.app.ui.HomeNotice
 import it.tldl.app.core.service.TranscriptionState
-import it.tldl.app.ui.ModelItemState
+import it.tldl.app.ui.ModelRow
+import it.tldl.app.ui.SettingsSection
+import it.tldl.app.ui.SingleChoiceDialog
+import it.tldl.app.ui.SwitchSetting
+import it.tldl.app.ui.ValueSetting
+import it.tldl.app.ui.formatMemory
 import it.tldl.app.ui.SheetPlayback
 import it.tldl.app.ui.TranscriptionSheetContent
 import it.tldl.app.ui.historyDate
@@ -254,10 +252,10 @@ fun SettingsScreen(
                 )
             },
             title = {
-                Text("Eliminare il Modello ${model.name}?", fontWeight = FontWeight.Bold)
+                Text("Eliminare ${model.name}?")
             },
             text = {
-                Text("Il file del modello verrà rimosso dal dispositivo. Per utilizzarlo di nuovo in futuro dovrai scaricarlo nuovamente.")
+                Text("Il modello viene tolto dal telefono. Per usarlo di nuovo dovrai riscaricarlo.")
             },
             confirmButton = {
                 Button(
@@ -271,7 +269,7 @@ fun SettingsScreen(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Elimina Modello")
+                    Text("Elimina")
                 }
             },
             dismissButton = {
@@ -282,20 +280,29 @@ fun SettingsScreen(
         )
     }
 
+    var isLanguageDialogOpen by remember { mutableStateOf(false) }
+    if (isLanguageDialogOpen) {
+        SingleChoiceDialog(
+            title = "Lingua dei vocali",
+            options = TRANSCRIPTION_LANGUAGES,
+            selected = transcriptionLanguage,
+            onSelect = {
+                viewModel.setTranscriptionLanguage(it)
+                isLanguageDialogOpen = false
+            },
+            onDismiss = { isLanguageDialogOpen = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { 
-                    Text(
-                        text = "Impostazioni & Modelli IA",
-                        fontWeight = FontWeight.Bold
-                    ) 
-                },
+                title = { Text("Impostazioni") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Torna alla Cronologia"
+                            contentDescription = "Indietro"
                         )
                     }
                 }
@@ -305,199 +312,55 @@ fun SettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(padding),
+            contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            // RAM METRIC BANNER
-            item(key = "ram_header") {
-                val ramPercentage = (availableRam.toFloat() / 4096f).coerceIn(0.1f, 1f)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Memory,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Memoria RAM Disponibile nel Dispositivo",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "${availableRam} MB liberi",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { ramPercentage },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainer
-                        )
-                    }
-                }
-            }
-
-            // POST-PROCESSING SWITCH
-            item(key = "cleaner_switch") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = isCleanerEnabled,
-                                onValueChange = { viewModel.toggleTextCleaner(it) },
-                                role = Role.Switch
-                            )
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Post-Processing Pulizia Testo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Ripristina punteggiatura e rimuove intercalari automaticamente.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = isCleanerEnabled,
-                            onCheckedChange = null
-                        )
-                    }
-                }
-            }
-
-            // TRANSCRIPTION LANGUAGE
+            item(key = "section_transcription") { SettingsSection("Trascrizione") }
             item(key = "transcription_language") {
-                var isLanguageMenuOpen by remember { mutableStateOf(false) }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Lingua di Trascrizione", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "La pulizia del testo si applica solo all'italiano.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Box {
-                            OutlinedButton(onClick = { isLanguageMenuOpen = true }) {
-                                Text(
-                                    TRANSCRIPTION_LANGUAGES.firstOrNull { it.first == transcriptionLanguage }?.second
-                                        ?: transcriptionLanguage
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = isLanguageMenuOpen,
-                                onDismissRequest = { isLanguageMenuOpen = false }
-                            ) {
-                                TRANSCRIPTION_LANGUAGES.forEach { (code, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            viewModel.setTranscriptionLanguage(code)
-                                            isLanguageMenuOpen = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                ValueSetting(
+                    title = "Lingua dei vocali",
+                    value = TRANSCRIPTION_LANGUAGES.firstOrNull { it.first == transcriptionLanguage }?.second
+                        ?: transcriptionLanguage,
+                    onClick = { isLanguageDialogOpen = true }
+                )
             }
-
-            // HISTORY OPT-IN SWITCH
-            item(key = "history_opt_in_switch") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = isHistoryOptIn,
-                                onValueChange = { enabled ->
-                                    if (!enabled && viewModel.hasSavedHistory()) showDisableHistoryDialog = true
-                                    else viewModel.toggleHistoryOptIn(enabled)
-                                },
-                                role = Role.Switch
-                            )
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Salvataggio Cronologia Trascrizioni", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Mantiene uno storico cifrato in locale delle trascrizioni eseguite.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = isHistoryOptIn,
-                            onCheckedChange = null
-                        )
-                    }
-                }
-            }
-
-            // SECTION 1: TRASCRIZIONE STT
-            item(key = "header_stt") {
-                Text(
-                    text = "1. Modelli Trascrizione Vocale (STT)",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 8.dp)
+            item(key = "cleaner_switch") {
+                SwitchSetting(
+                    title = "Pulizia automatica del testo",
+                    description = "Aggiunge la punteggiatura e toglie gli intercalari (ehm, mmm). Solo per l'italiano.",
+                    checked = isCleanerEnabled,
+                    onCheckedChange = { viewModel.toggleTextCleaner(it) }
                 )
             }
 
+            item(key = "section_privacy") { SettingsSection("Privacy") }
+            item(key = "history_opt_in_switch") {
+                SwitchSetting(
+                    title = "Salva la cronologia",
+                    description = "Le trascrizioni restano solo su questo telefono, cifrate.",
+                    checked = isHistoryOptIn,
+                    onCheckedChange = { enabled ->
+                        if (!enabled && viewModel.hasSavedHistory()) showDisableHistoryDialog = true
+                        else viewModel.toggleHistoryOptIn(enabled)
+                    }
+                )
+            }
+
+            item(key = "section_models") { SettingsSection("Modelli vocali") }
+            item(key = "free_memory") {
+                Text(
+                    text = "Memoria libera sul telefono: ${formatMemory(availableRam)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
             items(
                 items = transcriptionModels,
                 key = { it.info.id },
                 contentType = { "model_item" }
             ) { modelState ->
-                ModelItem(
+                ModelRow(
                     state = modelState,
                     onDownloadClick = onDownload,
                     onSelectClick = onSelectSTT,
@@ -512,181 +375,33 @@ fun SettingsScreen(
                 )
             }
 
-            // SECTION 2: PULIZIA TESTO & PUNTEGGIATURA
-            item(key = "header_cleaner") {
-                Text(
-                    text = "2. Pulizia Testo",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
-            }
-
-            // Default Rule-based option
-            item(key = "rules_cleaner") {
-                val isRulesSelected = selectedCleanerId == "rules"
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Engine Euristico a Regole (Integrato)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Leggerissimo e immediato. Rimuove esitazioni (ehm, mmm) e formatta frasi.", style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(6.dp))
-                            if (isRulesSelected) {
-                                SuggestionChip(
-                                    onClick = {},
-                                    label = { Text("Attivo") },
-                                    icon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    colors = SuggestionChipDefaults.suggestionChipColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                        labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                    )
-                                )
-                            }
+            // Only worth a section when there is more than the built-in rules to choose from.
+            if (cleaningModels.isNotEmpty()) {
+                item(key = "section_cleaner") { SettingsSection("Pulizia del testo") }
+                item(key = "rules_cleaner") {
+                    val isRulesSelected = selectedCleanerId == "rules"
+                    ListItem(
+                        headlineContent = { Text("Regole integrate") },
+                        supportingContent = {
+                            Text(if (isRulesSelected) "In uso" else "Leggere e immediate")
+                        },
+                        trailingContent = {
+                            if (!isRulesSelected) TextButton(onClick = { onSelectCleaner("rules") }) { Text("Usa") }
                         }
-
-                        if (!isRulesSelected) {
-                            OutlinedButton(onClick = { onSelectCleaner("rules") }) {
-                                Text("Usa")
-                            }
-                        }
-                    }
-                }
-            }
-
-            items(
-                items = cleaningModels,
-                key = { it.info.id },
-                contentType = { "model_item" }
-            ) { modelState ->
-                ModelItem(
-                    state = modelState,
-                    onDownloadClick = onDownload,
-                    onSelectClick = onSelectCleaner,
-                    onDeleteClick = onDelete
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun ModelItem(
-    state: ModelItemState,
-    onDownloadClick: (ModelInfo) -> Unit,
-    onSelectClick: (String) -> Unit,
-    onDeleteClick: (String) -> Unit
-) {
-    val model = state.info
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(model.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Dimensioni: ${model.sizeMb} MB | RAM richiesta: ${model.ramRequiredMb} MB",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.isSelected) {
-                        AssistChip(
-                            onClick = { },
-                            label = { Text("In Uso") },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        IconButton(onClick = { onDeleteClick(model.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = MaterialTheme.colorScheme.error)
-                        }
-                    } else if (state.isDownloaded) {
-                        OutlinedButton(onClick = { onSelectClick(model.id) }) {
-                            Text("Usa")
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        IconButton(onClick = { onDeleteClick(model.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = MaterialTheme.colorScheme.error)
-                        }
-                    } else if (state.isDownloading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 3.dp
-                        )
-                    } else {
-                        IconButton(onClick = { onDownloadClick(model) }) {
-                            Icon(Icons.Default.Download, contentDescription = "Scarica", tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // STATUS CHIPS ROW
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (model.isIdealCap && !state.isSelected) {
-                    SuggestionChip(
-                        onClick = {},
-                        label = { Text("Consigliato") },
-                        icon = { Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                items(
+                    items = cleaningModels,
+                    key = { it.info.id },
+                    contentType = { "model_item" }
+                ) { modelState ->
+                    ModelRow(
+                        state = modelState,
+                        onDownloadClick = onDownload,
+                        onSelectClick = onSelectCleaner,
+                        onDeleteClick = onDelete
                     )
                 }
-                if (state.isSafe) {
-                    SuggestionChip(
-                        onClick = {},
-                        label = { Text("RAM OK") },
-                        icon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    )
-                } else {
-                    SuggestionChip(
-                        onClick = {},
-                        label = { Text("RAM Elevata") },
-                        icon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            labelColor = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    )
-                }
-            }
-
-            if (state.isDownloading) {
-                Spacer(Modifier.height(8.dp))
-                val progressNormalized = (state.downloadProgress / 100f).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { progressNormalized },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            if (state.error != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(state.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
             }
         }
     }

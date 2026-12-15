@@ -23,7 +23,8 @@ class ModelManager(private val context: Context) {
             // --- TRASCRIZIONE AUDIO ---
             ModelInfo(
                 id = "whisper-base",
-                name = "Whisper Base (Multilingua - Consigliato)",
+                name = "Whisper Base",
+                description = "Multilingua, veloce",
                 ramRequiredMb = 600,
                 sizeMb = 150,
                 category = ModelCategory.TRANSCRIPTION,
@@ -34,7 +35,8 @@ class ModelManager(private val context: Context) {
             ),
             ModelInfo(
                 id = "whisper-small",
-                name = "Whisper Small (Multilingua - Alta Precisione)",
+                name = "Whisper Small",
+                description = "Multilingua, più precisa",
                 ramRequiredMb = 1200,
                 sizeMb = 375,
                 category = ModelCategory.TRANSCRIPTION,
@@ -44,7 +46,8 @@ class ModelManager(private val context: Context) {
             ),
             ModelInfo(
                 id = "parakeet-tdt-v3",
-                name = "Parakeet TDT v3 (25 lingue europee - Massima Precisione)",
+                name = "Parakeet TDT v3",
+                description = "25 lingue europee, la più precisa",
                 ramRequiredMb = 1500,
                 sizeMb = 671,
                 category = ModelCategory.TRANSCRIPTION,

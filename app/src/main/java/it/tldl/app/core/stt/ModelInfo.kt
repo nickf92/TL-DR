@@ -23,5 +23,7 @@ data class ModelInfo(
     val category: ModelCategory = ModelCategory.TRANSCRIPTION,
     val downloadUrl: String = "",
     val isIdealCap: Boolean = false,
-    val requiredFiles: List<String> = listOf("encoder.onnx", "decoder.onnx", "tokens.txt")
+    val requiredFiles: List<String> = listOf("encoder.onnx", "decoder.onnx", "tokens.txt"),
+    /** One line on what the model is good at, shown under its name. */
+    val description: String = "",
 )
