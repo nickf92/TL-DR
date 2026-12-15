@@ -23,11 +23,13 @@ class FakeAudioProcessor : AudioProcessor() {
 class FakeSpeechToTextEngine(private val result: String = "Ciao mondo") : SpeechToTextEngine {
     var initializedWithDir: File? = null
     var initializedWithLanguage: String? = null
+    var initializedWithType: ModelType? = null
     var isReleased = false
 
-    override fun initialize(modelDirectory: File, language: String) {
+    override fun initialize(modelDirectory: File, language: String, type: ModelType) {
         initializedWithDir = modelDirectory
         initializedWithLanguage = language
+        initializedWithType = type
     }
 
     override fun transcribeStream(
@@ -78,8 +80,10 @@ class TranscriptionPipelineTest {
         assertTrue(fakeSttEngine.isReleased)
     }
 
-    private fun installWhisperBase() {
-        val model = modelManager.getAvailableModels().first { it.id == "whisper-base" }
+    private fun installWhisperBase() = installModel("whisper-base")
+
+    private fun installModel(id: String) {
+        val model = modelManager.getAvailableModels().first { it.id == id }
         val dir = File(RuntimeEnvironment.getApplication().filesDir, "models/${model.id}")
         dir.mkdirs()
         model.requiredFiles.forEach { File(dir, it).writeText("fake") }
@@ -126,5 +130,36 @@ class TranscriptionPipelineTest {
 
         assertEquals("ehm hello", english)
         assertEquals("Ciao", italian)
+    }
+
+    @Test
+    fun `execute passes the Parakeet model type to the engine`() = runTest {
+        installModel("parakeet-tdt-v3")
+        modelManager.setSelectedModel("parakeet-tdt-v3")
+        val fakeSttEngine = FakeSpeechToTextEngine()
+
+        TranscriptionPipeline(
+            audioProcessor = FakeAudioProcessor(),
+            sttEngine = fakeSttEngine,
+            modelManager = modelManager
+        ).execute(testAudioFile) {}
+
+        assertEquals(ModelType.PARAKEET, fakeSttEngine.initializedWithType)
+        assertEquals(
+            File(RuntimeEnvironment.getApplication().filesDir, "models/parakeet-tdt-v3"),
+            fakeSttEngine.initializedWithDir
+        )
+    }
+
+    @Test
+    fun `Parakeet needs the transducer files of the sherpa-onnx release`() {
+        val parakeet = modelManager.getAvailableModels().first { it.id == "parakeet-tdt-v3" }
+
+        assertEquals(ModelType.PARAKEET, parakeet.type)
+        assertEquals(
+            listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+            parakeet.requiredFiles
+        )
+        assertTrue(parakeet.downloadUrl.endsWith("/resolve/main/"))
     }
 }

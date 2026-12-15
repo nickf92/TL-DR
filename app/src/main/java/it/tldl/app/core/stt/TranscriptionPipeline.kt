@@ -32,7 +32,7 @@ class TranscriptionPipeline(
 
             onProgress(TranscriptionState.Transcribing(10, "Caricamento ${model.name} in RAM..."))
             val language = modelManager.getTranscriptionLanguage()
-            sttEngine.initialize(modelPath, language)
+            sttEngine.initialize(modelPath, language, model.type)
             onProgress(TranscriptionState.Transcribing(20, "Modello pronto in RAM. Avvio trascrizione..."))
 
             val rawResult = sttEngine.transcribeStream(pcmData) { progress, partial ->

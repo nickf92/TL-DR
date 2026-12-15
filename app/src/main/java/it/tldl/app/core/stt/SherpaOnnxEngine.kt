@@ -15,7 +15,7 @@ internal fun recommendedThreadCount(cores: Int = Runtime.getRuntime().availableP
     cores.coerceIn(1, 4)
 
 /**
- * With [assetManager], Whisper decodes only the speech that the Silero VAD finds;
+ * With [assetManager], the offline models decode only the speech that the Silero VAD finds;
  * without it, the audio is cut into fixed windows.
  */
 class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechToTextEngine {
@@ -24,7 +24,7 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
     private var offlineRecognizer: OfflineRecognizer? = null
     private var vad: Vad? = null
 
-    override fun initialize(modelDirectory: File, language: String) {
+    override fun initialize(modelDirectory: File, language: String, type: ModelType) {
         release()
         val files = modelDirectory.listFiles() ?: emptyArray()
         
@@ -33,9 +33,9 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
         val joiner = files.find { it.name.contains("joiner") && it.name.endsWith(".onnx") }
         val tokens = files.find { it.name.contains("tokens") && it.name.endsWith(".txt") }
 
-        if (joiner != null) {
+        if (type == ModelType.ZIPFORMER) {
             // Zipformer (Online)
-            require(encoder != null && decoder != null && tokens != null) {
+            require(encoder != null && decoder != null && joiner != null && tokens != null) {
                 "File del modello Zipformer incompleti in: ${modelDirectory.absolutePath}"
             }
             val config = OnlineRecognizerConfig(
@@ -53,6 +53,27 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
                 maxActivePaths = 4
             )
             onlineRecognizer = OnlineRecognizer(null, config)
+        } else if (type == ModelType.PARAKEET) {
+            // NeMo Parakeet TDT (Offline): detects the language by itself, with punctuation and capitals.
+            require(encoder != null && decoder != null && joiner != null && tokens != null) {
+                "File del modello Parakeet incompleti in: ${modelDirectory.absolutePath}"
+            }
+            val config = OfflineRecognizerConfig(
+                modelConfig = OfflineModelConfig(
+                    transducer = OfflineTransducerModelConfig(
+                        encoder = encoder.absolutePath,
+                        decoder = decoder.absolutePath,
+                        joiner = joiner.absolutePath,
+                    ),
+                    tokens = tokens.absolutePath,
+                    modelType = "nemo_transducer",
+                    numThreads = recommendedThreadCount(),
+                    debug = false
+                ),
+                decodingMethod = "greedy_search"
+            )
+            offlineRecognizer = OfflineRecognizer(null, config)
+            vad = assetManager?.let { createVad(it) }
         } else {
             // Whisper (Offline)
             require(encoder != null && decoder != null && tokens != null) {
@@ -164,8 +185,9 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
         val engine = offlineRecognizer!!
         val floatSamples = FloatArray(samples.size) { samples[it] / 32768.0f }
 
-        // Whisper operates on 30-second windows: with the VAD, only speech is decoded,
-        // so silence cannot make it hallucinate and no word is cut at a window edge.
+        // Whisper operates on 30-second windows, and shorter chunks keep Parakeet's memory low.
+        // With the VAD, only speech is decoded, so silence cannot make Whisper hallucinate
+        // and no word is cut at a chunk edge.
         val chunks = vad?.let { SpeechChunker.group(detectSpeech(it, floatSamples)) }
             ?: SpeechChunker.split(floatSamples)
 
