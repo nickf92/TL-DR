@@ -132,6 +132,16 @@ class TransparentShareActivity : ComponentActivity() {
                             isAudioPlaying = playing
                         }
                     },
+                    onSeekAudio = { positionMs ->
+                        activeMediaPlayer?.let { player ->
+                            try {
+                                player.seekTo(positionMs.toInt())
+                                playbackPositionMs = positionMs
+                            } catch (e: IllegalStateException) {
+                                android.util.Log.e("TransparentShareActivity", "Cannot seek the audio", e)
+                            }
+                        }
+                    },
                     onDismiss = {
                         finish()
                     },

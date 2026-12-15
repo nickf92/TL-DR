@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +46,8 @@ fun TranscriptionBottomSheet(
     onCancelClick: () -> Unit,
     onGoToSettings: () -> Unit = {},
     onPlayAudioClick: () -> Unit = {},
+    /** Moves the playback to the given position, in ms. */
+    onSeekAudio: (Long) -> Unit = {},
     onOpenApp: () -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
@@ -229,16 +233,25 @@ fun TranscriptionBottomSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    LinearProgressIndicator(
-                                        progress = { playbackFraction(playbackPositionMs, playbackDurationMs) },
+                                    // While dragging, the thumb follows the finger; the audio moves on release.
+                                    var dragFraction by remember { mutableStateOf<Float?>(null) }
+                                    val shownFraction = dragFraction ?: playbackFraction(playbackPositionMs, playbackDurationMs)
+                                    Slider(
+                                        value = shownFraction,
+                                        onValueChange = { dragFraction = it },
+                                        onValueChangeFinished = {
+                                            dragFraction?.let { onSeekAudio(seekPositionMs(it, playbackDurationMs)) }
+                                            dragFraction = null
+                                        },
+                                        enabled = playbackDurationMs > 0,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(3.dp),
-                                        color = MaterialTheme.colorScheme.primary
+                                            .semantics { contentDescription = "Posizione nell'audio" }
                                     )
                                     Spacer(Modifier.width(8.dp))
+                                    val shownPositionMs = dragFraction?.let { seekPositionMs(it, playbackDurationMs) } ?: playbackPositionMs
                                     Text(
-                                        text = "${formatPlaybackTime(playbackPositionMs)} / ${formatPlaybackTime(playbackDurationMs)}",
+                                        text = "${formatPlaybackTime(shownPositionMs)} / ${formatPlaybackTime(playbackDurationMs)}",
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
@@ -304,6 +317,10 @@ fun TranscriptionBottomSheet(
 /** Share of the audio already played, in 0..1. */
 internal fun playbackFraction(positionMs: Long, durationMs: Long): Float =
     if (durationMs <= 0) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+
+/** The playback position for a [fraction] of the slider. */
+internal fun seekPositionMs(fraction: Float, durationMs: Long): Long =
+    if (durationMs <= 0) 0L else (fraction.coerceIn(0f, 1f) * durationMs).toLong()
 
 /** "m:ss" for the playback position and length. */
 internal fun formatPlaybackTime(ms: Long): String {
