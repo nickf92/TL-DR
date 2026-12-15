@@ -78,7 +78,8 @@ dependencies {
     implementation(libs.sqlcipher)
 
     // Native Libraries
-    implementation(libs.sherpa.onnx)
+    // The GitHub release holds the AAR alone, with no POM: ask for it by extension.
+    implementation("com.github.k2-fsa:sherpa-onnx:${libs.versions.sherpa.onnx.get()}@aar")
     implementation(libs.ffmpeg.kit.audio)
     implementation(libs.smart.exception)
     implementation(libs.androidx.work.runtime.ktx)
