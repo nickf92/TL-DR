@@ -14,7 +14,7 @@ sqlcipher = "4.5.4"
 mockk = "1.13.12"
 robolectric = "4.13"
 kotlinx-coroutines-test = "1.8.1"
-sherpa-onnx = "1.13.4"
+sherpa-onnx = "2.0.3"
 ffmpeg-kit = "6.0.1"
 work = "2.11.2"
 okhttp = "5.4.0"
@@ -44,7 +44,6 @@ sqlcipher = { group = "net.zetetic", name = "android-database-sqlcipher", versio
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinx-coroutines-test" }
-sherpa-onnx = { group = "com.github.k2-fsa", name = "sherpa-onnx", version.ref = "sherpa-onnx" }
 ffmpeg-kit-audio = { group = "io.github.maxrave-dev", name = "ffmpeg-kit-audio", version.ref = "ffmpeg-kit" }
 smart-exception = { group = "com.arthenica", name = "smart-exception-java", version = "0.1.1" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
