@@ -52,6 +52,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _historyItems = MutableStateFlow<List<it.tldl.app.core.database.TranscriptionEntity>>(emptyList())
     val historyItems = _historyItems.asStateFlow()
 
+    private val _transcriptionLanguage = MutableStateFlow(modelManager.getTranscriptionLanguage())
+    val transcriptionLanguage = _transcriptionLanguage.asStateFlow()
+
     private val _hasActiveSTTModel = MutableStateFlow(true)
     val hasActiveSTTModel = _hasActiveSTTModel.asStateFlow()
 
@@ -68,6 +71,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun toggleTextCleaner(enabled: Boolean) {
         modelManager.setTextCleanerEnabled(enabled)
         _isTextCleanerEnabled.value = enabled
+    }
+
+    fun setTranscriptionLanguage(language: String) {
+        modelManager.setTranscriptionLanguage(language)
+        _transcriptionLanguage.value = language
     }
 
     fun toggleHistoryOptIn(enabled: Boolean) {

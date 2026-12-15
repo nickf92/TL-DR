@@ -8,7 +8,7 @@ class SherpaOnnxEngine : SpeechToTextEngine {
     private var onlineRecognizer: OnlineRecognizer? = null
     private var offlineRecognizer: OfflineRecognizer? = null
 
-    override fun initialize(modelDirectory: File) {
+    override fun initialize(modelDirectory: File, language: String) {
         release()
         val files = modelDirectory.listFiles() ?: emptyArray()
         
@@ -47,7 +47,7 @@ class SherpaOnnxEngine : SpeechToTextEngine {
                     whisper = OfflineWhisperModelConfig(
                         encoder = encoder.absolutePath,
                         decoder = decoder.absolutePath,
-                        language = "it",
+                        language = language,
                         task = "transcribe"
                     ),
                     tokens = tokens.absolutePath,
