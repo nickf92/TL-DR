@@ -59,8 +59,8 @@ class TextCleanerEngineTest {
     }
 
     @Test
-    fun testLocalTextCleanerFallbackWithNullManager() {
-        val localCleaner = LocalTextCleaner(null)
+    fun testLocalTextCleanerAlias() {
+        val localCleaner = LocalTextCleaner()
         val input = "ehm ciao mmm"
         val expected = "Ciao"
         val actual = localCleaner.cleanText(input)

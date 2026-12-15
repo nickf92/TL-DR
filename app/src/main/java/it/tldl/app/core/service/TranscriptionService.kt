@@ -26,7 +26,7 @@ class TranscriptionService : Service() {
     private val audioProcessor = AudioProcessor()
     private val sttEngine = SherpaOnnxEngine()
     private lateinit var modelManager: ModelManager
-    private val textCleaner by lazy { LocalTextCleaner(modelManager) }
+    private val textCleaner = LocalTextCleaner()
     private var currentTranscriptionJob: Job? = null
 
     companion object {

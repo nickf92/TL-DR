@@ -384,7 +384,7 @@ fun SettingsScreen(
             // SECTION 2: PULIZIA TESTO & PUNTEGGIATURA
             item(key = "header_cleaner") {
                 Text(
-                    text = "2. Modelli di Pulizia Testo & Punteggiatura",
+                    text = "2. Pulizia Testo",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 16.dp)
