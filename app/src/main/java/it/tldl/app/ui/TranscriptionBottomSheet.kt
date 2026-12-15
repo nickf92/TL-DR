@@ -20,7 +20,10 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,11 +88,23 @@ fun TranscriptionBottomSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(onClickLabel = "Apri l'app") {
                         if (!isAppOpened) {
                             isAppOpened = true
                             onOpenApp()
                         }
+                    }
+                    // Screen readers cannot drag the handle up: the same move as an action.
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction("Apri l'app") {
+                                if (!isAppOpened) {
+                                    isAppOpened = true
+                                    onOpenApp()
+                                }
+                                true
+                            }
+                        )
                     }
                     .pointerInput(Unit) {
                         detectVerticalDragGestures { _, dragAmount ->
@@ -224,8 +239,10 @@ fun TranscriptionSheetContent(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onCopyClick(state.text)
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Testo copiato negli appunti!")
+                                    if (!systemConfirmsCopy()) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("Testo copiato")
+                                        }
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -443,7 +460,7 @@ private fun PlayerRow(
         FilledTonalIconButton(onClick = onPlayAudioClick) {
             Icon(
                 imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (playback.isPlaying) "Metti in pausa" else "Ascolta Audio"
+                contentDescription = if (playback.isPlaying) "Metti in pausa" else "Ascolta il vocale"
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -460,7 +477,13 @@ private fun PlayerRow(
             enabled = playback.durationMs > 0,
             modifier = Modifier
                 .weight(1f)
-                .semantics { contentDescription = "Posizione nell'audio" }
+                .semantics {
+                    contentDescription = "Posizione nel vocale"
+                    stateDescription = playbackStateDescription(
+                        dragFraction?.let { seekPositionMs(it, playback.durationMs) } ?: playback.positionMs,
+                        playback.durationMs
+                    )
+                }
         )
         Spacer(Modifier.width(8.dp))
         val shownPositionMs = dragFraction?.let { seekPositionMs(it, playback.durationMs) } ?: playback.positionMs
@@ -489,6 +512,21 @@ internal fun formatPlaybackTime(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0) / 1000)
     return String.format(java.util.Locale.ROOT, "%d:%02d", totalSeconds / 60, totalSeconds % 60)
 }
+
+/** A length read aloud: "47 secondi", "1 minuto e 5 secondi". */
+internal fun spokenDuration(ms: Long): String {
+    val totalSeconds = ms.coerceAtLeast(0) / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    val secondsText = if (seconds == 1L) "1 secondo" else "$seconds secondi"
+    if (minutes == 0L) return secondsText
+    val minutesText = if (minutes == 1L) "1 minuto" else "$minutes minuti"
+    return if (seconds == 0L) minutesText else "$minutesText e $secondsText"
+}
+
+/** What a screen reader says for the playback slider: "12 secondi di 47 secondi". */
+internal fun playbackStateDescription(positionMs: Long, durationMs: Long): String =
+    "${spokenDuration(positionMs)} di ${spokenDuration(durationMs)}"
 
 private const val PREVIEW_TEXT =
     "Ciao! Domani alle sei non riesco a passare a prendere i bambini, ho una riunione che si allunga. Riesci ad andare tu?"

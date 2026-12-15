@@ -1,8 +1,5 @@
 package it.tldl.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +18,7 @@ import it.tldl.app.core.service.TranscriptionService
 import it.tldl.app.core.service.TranscriptionState
 import it.tldl.app.core.session.TranscriptionSession
 import it.tldl.app.core.session.TranscriptionSessions
+import it.tldl.app.ui.copyText
 import it.tldl.app.ui.SheetPlayback
 import it.tldl.app.ui.TranscriptionBottomSheet
 import it.tldl.app.ui.sheetTitle
@@ -280,10 +278,8 @@ class TransparentShareActivity : ComponentActivity() {
     }
 
     private fun copyToClipboard(text: String) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("Trascrizione Vocale", text)
-        clipboard.setPrimaryClip(clip)
-        Toast.makeText(this, "Testo copiato negli appunti!", Toast.LENGTH_SHORT).show()
+        // The sheet confirms the copy where Android does not (see systemConfirmsCopy).
+        copyText(this, "Trascrizione", text)
     }
 
     private fun shareText(text: String) {
