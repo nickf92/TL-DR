@@ -420,7 +420,7 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Engine Euristico a Regole (Integrato)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Leggerissimo e immediato. Rimuove intercalari (ehm, cioè) e formatta frasi.", style = MaterialTheme.typography.bodySmall)
+                            Text("Leggerissimo e immediato. Rimuove esitazioni (ehm, mmm) e formatta frasi.", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(6.dp))
                             if (isRulesSelected) {
                                 SuggestionChip(
