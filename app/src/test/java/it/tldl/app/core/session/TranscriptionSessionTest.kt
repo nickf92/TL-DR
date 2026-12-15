@@ -2,6 +2,10 @@ package it.tldl.app.core.session
 
 import it.tldl.app.core.service.TranscriptionState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.TestScope
@@ -9,6 +13,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,8 +51,20 @@ class TranscriptionSessionTest {
     private fun audio(name: String): File =
         File.createTempFile("audio_$name", ".ogg").apply { writeText("audio") }
 
+    private val scopes = mutableListOf<CoroutineScope>()
+
+    @After
+    fun cancelScopes() = scopes.forEach { it.cancel() }
+
+    /**
+     * A scope on the test scheduler, not backgroundScope: advanceUntilIdle does not run
+     * background work, and the session's worker runs there.
+     */
+    private fun TestScope.sessionScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)).also { scopes += it }
+
     private fun TestScope.session(fake: FakeTranscriber, now: () -> Long = { 0L }) =
-        TranscriptionSession(backgroundScope, fake.transcriber, clock = now)
+        TranscriptionSession(sessionScope(), fake.transcriber, clock = now)
 
     @Test
     fun `a request ends with its own result and its audio`() = runTest {
@@ -122,7 +139,7 @@ class TranscriptionSessionTest {
     @Test
     fun `no result is shown after a cancel, even if the work still ends`() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val session = TranscriptionSession(backgroundScope, transcriber = { _, onState ->
+        val session = TranscriptionSession(sessionScope(), transcriber = { _, onState ->
             withContext(NonCancellable) {
                 gate.await()
                 onState(TranscriptionState.Success("troppo tardi"))
@@ -173,7 +190,7 @@ class TranscriptionSessionTest {
 
     @Test
     fun `a failing transcription ends in an error with its message`() = runTest {
-        val session = TranscriptionSession(backgroundScope, transcriber = { _, _ ->
+        val session = TranscriptionSession(sessionScope(), transcriber = { _, _ ->
             throw IllegalStateException("Nessun modello scaricato")
         })
 
