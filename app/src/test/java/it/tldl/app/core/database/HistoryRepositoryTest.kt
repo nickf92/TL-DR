@@ -146,4 +146,42 @@ class HistoryRepositoryTest {
         assertEquals(HistoryAvailability.AVAILABLE, repo.availability.value)
         io.mockk.coVerify(exactly = 1) { dao.insert(any()) }
     }
+
+    @Test
+    fun `turning history off can delete the saved transcriptions and their key`() = runTest {
+        var reset = 0
+        val repo = HistoryRepository(
+            daoProvider = { DaoState.Open(io.mockk.mockk(relaxed = true)) },
+            isOptInEnabled = true,
+            resetStore = { reset++ },
+            savedStoreExists = { reset == 0 }
+        )
+        assertTrue(repo.hasSavedHistory())
+
+        repo.disablePersistentHistory(deleteSaved = true)
+
+        assertFalse(repo.isOptInEnabled)
+        assertEquals(1, reset)
+        assertFalse(repo.hasSavedHistory())
+    }
+
+    @Test
+    fun `turning history off can keep the saved transcriptions hidden`() = runTest {
+        var reset = 0
+        val dao = io.mockk.mockk<TranscriptionDao>(relaxed = true)
+        val repo = HistoryRepository(
+            daoProvider = { DaoState.Open(dao) },
+            isOptInEnabled = true,
+            resetStore = { reset++ },
+            savedStoreExists = { true }
+        )
+
+        repo.disablePersistentHistory(deleteSaved = false)
+        repo.getRecentTranscriptions()
+
+        assertFalse(repo.isOptInEnabled)
+        assertEquals(0, reset)
+        assertTrue(repo.hasSavedHistory())
+        io.mockk.coVerify(exactly = 0) { dao.getAll() }
+    }
 }

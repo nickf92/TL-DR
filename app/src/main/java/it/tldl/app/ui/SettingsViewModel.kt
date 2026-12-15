@@ -82,6 +82,30 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _transcriptionLanguage.value = language
     }
 
+    /** Whether turning the history off must ask what to do with the saved transcriptions. */
+    fun hasSavedHistory(): Boolean = try {
+        it.tldl.app.core.database.HistoryRepository.getInstance(getApplication()).hasSavedHistory()
+    } catch (t: Throwable) {
+        false
+    }
+
+    /** Turns the history off, deleting the saved transcriptions or keeping them hidden. */
+    fun disableHistory(deleteSaved: Boolean) {
+        prefs.edit().putBoolean("enable_history_opt_in", false).apply()
+        _isHistoryOptInEnabled.value = false
+        viewModelScope.launch {
+            try {
+                val repo = it.tldl.app.core.database.HistoryRepository.getInstance(getApplication())
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    repo.disablePersistentHistory(deleteSaved)
+                }
+            } catch (t: Throwable) {
+                Log.e("SettingsViewModel", "Failed to disable history", t)
+            }
+            loadHistory()
+        }
+    }
+
     fun toggleHistoryOptIn(enabled: Boolean) {
         prefs.edit().putBoolean("enable_history_opt_in", enabled).apply()
         _isHistoryOptInEnabled.value = enabled

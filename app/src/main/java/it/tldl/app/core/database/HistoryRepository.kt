@@ -19,6 +19,8 @@ class HistoryRepository(
     isOptInEnabled: Boolean = false,
     /** Deletes the encrypted history, its passphrase and its key. */
     private val resetStore: () -> Unit = {},
+    /** Whether an encrypted history is saved on disk, even one not opened yet. */
+    private val savedStoreExists: () -> Boolean = { false },
 ) {
     // Opened only on first use: every access goes through persistentDao(), so without opt-in
     // neither SQLCipher nor the KeyStore are touched. Only a successful open is kept.
@@ -48,6 +50,19 @@ class HistoryRepository(
                 }
             }
         }
+    }
+
+    /** Whether turning the history off leaves saved transcriptions behind on disk. */
+    fun hasSavedHistory(): Boolean = savedStoreExists()
+
+    /**
+     * Turns the persistent history off. With [deleteSaved] the transcriptions already saved
+     * are deleted for good, with the database file and its key; otherwise they stay on disk,
+     * encrypted and hidden, and come back when the history is turned on again.
+     */
+    fun disablePersistentHistory(deleteSaved: Boolean) {
+        isOptInEnabled = false
+        if (deleteSaved) resetPersistentHistory()
     }
 
     /**
@@ -158,6 +173,7 @@ class HistoryRepository(
                     daoProvider = daoProvider,
                     isOptInEnabled = isOptIn,
                     resetStore = { DatabaseProvider.reset(appContext) },
+                    savedStoreExists = { DatabaseProvider.databaseFiles(appContext).any { it.exists() } },
                 )
                 INSTANCE = instance
                 instance
