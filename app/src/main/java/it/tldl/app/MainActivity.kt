@@ -147,16 +147,12 @@ fun MainScreen(viewModel: SettingsViewModel = viewModel(), openSettings: Boolean
             topBar = {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Decorative: the name next to it already says what it is.
-                            Image(
-                                painter = painterResource(R.drawable.ic_logo),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text("TL;DL")
-                        }
+                        // The logo already spells the name, so it stands alone.
+                        Image(
+                            painter = painterResource(R.drawable.ic_logo),
+                            contentDescription = "TL;DL",
+                            modifier = Modifier.size(40.dp)
+                        )
                     },
                     actions = {
                         IconButton(onClick = { isSettingsOpen = true }) {
