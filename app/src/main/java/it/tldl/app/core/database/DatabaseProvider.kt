@@ -2,8 +2,7 @@ package it.tldl.app.core.database
 
 import android.content.Context
 import androidx.room.Room
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -20,9 +19,10 @@ object DatabaseProvider {
     }
 
     private fun buildEncryptedDatabase(context: Context): AppDatabase {
-        SQLiteDatabase.loadLibs(context)
+        // sqlcipher-android does not load its native library by itself.
+        System.loadLibrary("sqlcipher")
         val passphrase = getOrCreatePassphrase(context)
-        val factory = SupportFactory(passphrase)
+        val factory = SupportOpenHelperFactory(passphrase)
 
         return Room.databaseBuilder(
             context,

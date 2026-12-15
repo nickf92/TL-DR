@@ -6,11 +6,8 @@
 -keep class com.arthenica.smartexception.** { *; }
 
 # ProGuard rules for SQLCipher
--keep,includedescriptorclasses class net.sqlcipher.** { *; }
--keep,includedescriptorclasses interface net.sqlcipher.** { *; }
--keep class net.sqlcipher.database.** { *; }
--keepclassmembers class net.sqlcipher.** { *; }
--keepclassmembers class net.sqlcipher.database.** { *; }
+-keep,includedescriptorclasses class net.zetetic.database.** { *; }
+-keep,includedescriptorclasses interface net.zetetic.database.** { *; }
 
 # Room Database Rules
 -keep class * extends androidx.room.RoomDatabase { *; }
