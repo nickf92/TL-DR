@@ -2,6 +2,9 @@ package it.tldl.app.core.stt
 
 import android.content.res.AssetManager
 import com.k2fsa.sherpa.onnx.*
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 
 /** Silero VAD model bundled in the app's assets. */
@@ -9,6 +12,9 @@ private const val VAD_MODEL_ASSET = "silero_vad.onnx"
 
 /** Samples the VAD reads at a time (the window Silero expects at 16 kHz). */
 private const val VAD_WINDOW_SAMPLES = 512
+
+/** Audio read between two progress reports when no chunk was decoded: 10 s. */
+private const val PROGRESS_EVERY_SAMPLES = 10L * SpeechChunker.SAMPLE_RATE
 
 /** Inference threads: one per core, up to 4, past which phones gain little. */
 internal fun recommendedThreadCount(cores: Int = Runtime.getRuntime().availableProcessors()): Int =
@@ -99,70 +105,74 @@ class SherpaOnnxEngine(private val assetManager: AssetManager? = null) : SpeechT
         )
     )
 
-    /** The speech segments of [samples], in order, without the silence between them. */
-    private fun detectSpeech(vad: Vad, samples: FloatArray): List<FloatArray> {
-        val segments = mutableListOf<FloatArray>()
-        fun drain() {
-            while (!vad.empty()) {
-                segments += vad.front().samples
-                vad.pop()
-            }
-        }
-        vad.reset()
-        for (start in samples.indices step VAD_WINDOW_SAMPLES) {
-            vad.acceptWaveform(samples.copyOfRange(start, minOf(start + VAD_WINDOW_SAMPLES, samples.size)))
-            drain()
-        }
-        vad.flush()
-        drain()
-        return segments
-    }
-
-    override fun transcribeStream(
-        samples: ShortArray,
-        onProgress: (progressPercent: Int, partialText: String) -> Unit
+    override suspend fun transcribe(
+        audio: ReceiveChannel<ShortArray>,
+        onProgress: (samplesRead: Long, partialText: String) -> Unit
     ): String {
-        return if (offlineRecognizer != null) {
-            transcribeOffline(samples, onProgress)
-        } else {
-            "Errore: Motore non inizializzato"
-        }
-    }
-
-    private fun transcribeOffline(
-        samples: ShortArray,
-        onProgress: (progressPercent: Int, partialText: String) -> Unit
-    ): String {
-        val engine = offlineRecognizer!!
-        val floatSamples = FloatArray(samples.size) { samples[it] / 32768.0f }
+        val engine = offlineRecognizer ?: return "Errore: Motore non inizializzato"
+        val vad = vad
 
         // Whisper operates on 30-second windows, and shorter chunks keep Parakeet's memory low.
         // With the VAD, only speech is decoded, so silence cannot make Whisper hallucinate
-        // and no word is cut at a chunk edge.
-        val chunks = vad?.let { SpeechChunker.group(detectSpeech(it, floatSamples)) }
-            ?: SpeechChunker.split(floatSamples)
+        // and no word is cut at a chunk edge; without it, the audio is cut into plain windows.
+        val chunker = if (vad != null) StreamingChunker() else StreamingChunker(gapSamples = 0)
+        val windows = Windower(VAD_WINDOW_SAMPLES)
+        val text = StringBuilder()
+        var samplesRead = 0L
+        var reportedAt = 0L
 
-        val fullTextBuilder = StringBuilder()
-        chunks.forEachIndexed { i, chunk ->
+        fun decode(chunk: FloatArray) {
             val stream = engine.createStream()
             try {
                 stream.acceptWaveform(chunk, SpeechChunker.SAMPLE_RATE)
                 engine.decode(stream)
-                val text = engine.getResult(stream).text.trim()
-
-                if (text.isNotEmpty()) {
-                    if (fullTextBuilder.isNotEmpty()) fullTextBuilder.append(" ")
-                    fullTextBuilder.append(text)
+                val chunkText = engine.getResult(stream).text.trim()
+                if (chunkText.isNotEmpty()) {
+                    if (text.isNotEmpty()) text.append(" ")
+                    text.append(chunkText)
                 }
             } finally {
                 stream.release()
             }
-
-            val progress = (20 + (((i + 1) * 75) / chunks.size)).coerceIn(20, 95)
-            onProgress(progress, fullTextBuilder.toString())
+            reportedAt = samplesRead
+            onProgress(samplesRead, text.toString())
         }
 
-        return fullTextBuilder.toString()
+        /** Hands the speech the VAD has finished to the chunker. */
+        fun drainSpeech(vad: Vad) {
+            while (!vad.empty()) {
+                chunker.add(vad.front().samples).forEach(::decode)
+                vad.pop()
+            }
+        }
+
+        vad?.reset()
+        for (block in audio) {
+            samplesRead += block.size
+            val samples = FloatArray(block.size) { block[it] / 32768.0f }
+            if (vad != null) {
+                for (window in windows.push(samples)) {
+                    vad.acceptWaveform(window)
+                    drainSpeech(vad)
+                }
+            } else {
+                chunker.add(samples).forEach(::decode)
+            }
+            // Long silences decode nothing: still say how far the reading is.
+            if (samplesRead - reportedAt >= PROGRESS_EVERY_SAMPLES) {
+                reportedAt = samplesRead
+                onProgress(samplesRead, text.toString())
+            }
+            currentCoroutineContext().ensureActive()
+        }
+        if (vad != null) {
+            windows.rest()?.let { vad.acceptWaveform(it) }
+            vad.flush()
+            drainSpeech(vad)
+        }
+        chunker.flush()?.let(::decode)
+
+        return text.toString()
     }
 
     override fun release() {

@@ -21,19 +21,7 @@ object SpeechChunker {
      * fewer decoder runs and more context for Whisper. A segment longer than [maxSamples] is split.
      */
     fun group(segments: List<FloatArray>, maxSamples: Int = MAX_CHUNK_SAMPLES): List<FloatArray> {
-        val chunks = mutableListOf<FloatArray>()
-        var current = FloatArray(0)
-        for (segment in segments.flatMap { split(it, maxSamples) }) {
-            current = when {
-                current.isEmpty() -> segment
-                current.size + GAP_SAMPLES + segment.size <= maxSamples -> current + FloatArray(GAP_SAMPLES) + segment
-                else -> {
-                    chunks += current
-                    segment
-                }
-            }
-        }
-        if (current.isNotEmpty()) chunks += current
-        return chunks
+        val chunker = StreamingChunker(maxSamples, GAP_SAMPLES)
+        return segments.flatMap { chunker.add(it) } + listOfNotNull(chunker.flush())
     }
 }

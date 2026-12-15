@@ -2,6 +2,8 @@ package it.tldl.app.core.audio
 
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.nio.ByteBuffer
@@ -15,9 +17,19 @@ class FFmpegAudioDecoder : AudioDecoder {
         return file.exists() && file.length() > 0L
     }
 
-    override suspend fun decodeToPcm(file: File): ShortArray {
+    override suspend fun decodeToPcm(file: File): ShortArray = collectPcm { sink -> decode(file, {}, sink) }
+
+    /**
+     * FFmpeg writes the 16 kHz mono PCM to a temporary file, which is then read back in
+     * blocks: the memory used does not depend on the length of the audio.
+     */
+    override suspend fun decode(
+        file: File,
+        onTotalSamples: (Long) -> Unit,
+        sink: suspend (ShortArray) -> Unit,
+    ) {
         require(canDecode(file)) { "Impossibile decodificare il file audio: ${file.name}" }
-        
+
         val tempDir = file.parentFile ?: File(System.getProperty("java.io.tmpdir") ?: ".")
         val outputRaw = try {
             File.createTempFile("ffmpeg_pcm_", ".raw", tempDir)
@@ -25,7 +37,27 @@ class FFmpegAudioDecoder : AudioDecoder {
             File.createTempFile("ffmpeg_pcm_", ".raw")
         }
 
-        // Comando FFmpeg per convertire in PCM 16-bit 16kHz Mono RAW - Use executeWithArgumentsAsync to prevent command injection
+        try {
+            convert(file, outputRaw)
+            val totalShorts = outputRaw.length() / 2
+            onTotalSamples(totalShorts)
+            java.io.FileInputStream(outputRaw).buffered().use { input ->
+                var read = 0L
+                while (read < totalShorts) {
+                    currentCoroutineContext().ensureActive()
+                    val count = minOf(PCM_BLOCK_SAMPLES.toLong(), totalShorts - read).toInt()
+                    sink(readPcm16Le(input, count))
+                    read += count
+                }
+            }
+        } finally {
+            if (outputRaw.exists()) outputRaw.delete()
+        }
+    }
+
+    /** Converts [file] to raw 16-bit 16 kHz mono PCM in [outputRaw]. */
+    private suspend fun convert(file: File, outputRaw: File) {
+        // Arguments, not a command line: no injection through the file name.
         val commandArgs = arrayOf(
             "-y",
             "-i", file.absolutePath,
@@ -35,32 +67,22 @@ class FFmpegAudioDecoder : AudioDecoder {
             "-ac", "1",
             outputRaw.absolutePath
         )
-        
-        return suspendCancellableCoroutine { continuation ->
+
+        suspendCancellableCoroutine { continuation ->
             val session = FFmpegKit.executeWithArgumentsAsync(commandArgs) { session ->
-                try {
-                    if (ReturnCode.isSuccess(session.returnCode)) {
-                        val numShorts = (outputRaw.length() / 2).toInt()
-                        val shorts = java.io.FileInputStream(outputRaw).use { readPcm16Le(it, numShorts) }
-                        if (outputRaw.exists()) outputRaw.delete()
-                        continuation.resume(shorts)
-                    } else {
-                        if (outputRaw.exists()) outputRaw.delete()
-                        continuation.resumeWithException(IllegalStateException("Decodifica FFmpeg fallita con return code: ${session.returnCode}"))
-                    }
-                } catch (t: Throwable) {
-                    if (outputRaw.exists()) outputRaw.delete()
-                    continuation.resumeWithException(t)
+                if (ReturnCode.isSuccess(session.returnCode)) {
+                    continuation.resume(Unit)
+                } else {
+                    continuation.resumeWithException(IllegalStateException("Decodifica FFmpeg fallita con return code: ${session.returnCode}"))
                 }
             }
-            
-            continuation.invokeOnCancellation {
-                FFmpegKit.cancel(session.sessionId)
-                if (outputRaw.exists()) outputRaw.delete()
-            }
+            continuation.invokeOnCancellation { FFmpegKit.cancel(session.sessionId) }
         }
     }
 }
+
+/** Samples read from FFmpeg's output at a time. */
+private const val PCM_BLOCK_SAMPLES = 16 * 1024
 
 /**
  * Reads [numShorts] little-endian 16-bit samples. readFully always fills whole samples, so a

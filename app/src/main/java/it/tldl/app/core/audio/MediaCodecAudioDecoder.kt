@@ -6,7 +6,6 @@ import android.media.MediaFormat
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
@@ -24,11 +23,21 @@ class MediaCodecAudioDecoder(
         return ext in listOf("opus", "ogg", "m4a", "mp3", "wav", "aac", "flac")
     }
 
-    override suspend fun decodeToPcm(file: File): ShortArray {
-        val sampleChunks = mutableListOf<ShortArray>()
-        var totalShortCount = 0
-        var sampleRate = 16000
+    override suspend fun decodeToPcm(file: File): ShortArray = collectPcm { sink -> decode(file, {}, sink) }
+
+    /**
+     * Each output buffer of the codec becomes one block: downmixed and resampled on the way,
+     * so memory does not grow with the length of the file.
+     */
+    override suspend fun decode(
+        file: File,
+        onTotalSamples: (Long) -> Unit,
+        sink: suspend (ShortArray) -> Unit,
+    ) {
+        var sampleRate = PCM_SAMPLE_RATE
         var channelCount = 1
+        // Created at the first output, once the codec has said its real rate.
+        var resampler: StreamingResampler? = null
 
         val extractor = newExtractor()
         var codec: MediaCodec? = null
@@ -56,6 +65,9 @@ class MediaCodecAudioDecoder(
             }
             if (inputFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                 channelCount = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            }
+            if (inputFormat.containsKey(MediaFormat.KEY_DURATION)) {
+                onTotalSamples(samplesForDurationUs(inputFormat.getLong(MediaFormat.KEY_DURATION)))
             }
 
             val decoder = newDecoder(mime).also { codec = it }
@@ -89,16 +101,16 @@ class MediaCodecAudioDecoder(
                 if (outputBufferIndex >= 0) {
                     val outputBuffer = decoder.getOutputBuffer(outputBufferIndex)!!
                     outputBuffer.position(bufferInfo.offset)
-                    val chunkShortCount = bufferInfo.size / 2
-                    val data = ShortArray(chunkShortCount)
+                    val data = ShortArray(bufferInfo.size / 2)
                     outputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(data)
-                    sampleChunks.add(data)
-                    totalShortCount += chunkShortCount
-
                     decoder.releaseOutputBuffer(outputBufferIndex, false)
                     if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                         isCodecDone = true
                     }
+
+                    val stage = resampler ?: StreamingResampler(sampleRate).also { resampler = it }
+                    val block = stage.process(downmix(data, channelCount))
+                    if (block.isNotEmpty()) sink(block)
                 } else if (outputBufferIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val newFormat = decoder.outputFormat
                     if (newFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
@@ -117,52 +129,6 @@ class MediaCodecAudioDecoder(
             try { extractor.release() } catch (_: Exception) {}
         }
 
-        val rawPcm = ShortArray(totalShortCount)
-        var pos = 0
-        for (chunk in sampleChunks) {
-            System.arraycopy(chunk, 0, rawPcm, pos, chunk.size)
-            pos += chunk.size
-        }
-
-        val monoPcm = if (channelCount > 1) {
-            val numFrames = rawPcm.size / channelCount
-            ShortArray(numFrames) { i ->
-                var sum = 0L
-                for (c in 0 until channelCount) {
-                    sum += rawPcm[i * channelCount + c]
-                }
-                (sum / channelCount).toShort()
-            }
-        } else {
-            rawPcm
-        }
-
-        val targetSampleRate = 16000
-        return if (sampleRate != targetSampleRate && sampleRate > 0) {
-            resampleLinear(monoPcm, sampleRate, targetSampleRate)
-        } else {
-            monoPcm
-        }
-    }
-
-    private fun resampleLinear(inputMono: ShortArray, srcSampleRate: Int, targetSampleRate: Int): ShortArray {
-        if (srcSampleRate == targetSampleRate || inputMono.isEmpty()) return inputMono
-        val ratio = srcSampleRate.toDouble() / targetSampleRate.toDouble()
-        val outputLength = (inputMono.size / ratio).toInt()
-        val output = ShortArray(outputLength)
-        for (i in 0 until outputLength) {
-            val srcPos = i * ratio
-            val index = srcPos.toInt()
-            val frac = srcPos - index
-            if (index + 1 < inputMono.size) {
-                val s1 = inputMono[index].toDouble()
-                val s2 = inputMono[index + 1].toDouble()
-                val interpolated = s1 + frac * (s2 - s1)
-                output[i] = interpolated.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-            } else if (index < inputMono.size) {
-                output[i] = inputMono[index]
-            }
-        }
-        return output
+        resampler?.finish()?.takeIf { it.isNotEmpty() }?.let { sink(it) }
     }
 }
