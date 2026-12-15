@@ -75,6 +75,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The previous run crashed: show the report, ready to copy and send. */
+    private fun showCrashReport(report: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("L'app si è chiusa per un errore")
+            .setMessage(report)
+            .setPositiveButton("Copia") { _, _ ->
+                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Errore TL;DL", report))
+                Toast.makeText(this, "Errore copiato negli appunti", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Chiudi", null)
+            .show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -82,6 +96,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             it.tldl.app.core.audio.SharedAudioImporter.deleteOrphans(cacheDir)
         }
+
+        CrashLog.take(this)?.let { showCrashReport(it) }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
