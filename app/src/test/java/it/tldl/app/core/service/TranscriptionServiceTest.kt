@@ -72,4 +72,38 @@ class TranscriptionServiceTest {
         assertEquals("Nessun file audio ricevuto", (state as TranscriptionState.Error).message)
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
+
+    @Test
+    fun `a new share never shows the result of the previous transcription`() = restoringIdle {
+        TranscriptionService.reportImportFailure("vecchio errore")
+
+        TranscriptionService.prepareForNewAudio()
+
+        assertTrue(TranscriptionService.state.value is TranscriptionState.Decoding)
+    }
+
+    @Test
+    fun `an unreadable shared audio ends in an error state`() = restoringIdle {
+        TranscriptionService.prepareForNewAudio()
+
+        TranscriptionService.reportImportFailure("Impossibile leggere il file audio")
+
+        val state = TranscriptionService.state.value
+        assertTrue(state is TranscriptionState.Error)
+        assertEquals("Impossibile leggere il file audio", (state as TranscriptionState.Error).message)
+    }
+
+    /** The state is static: put it back to Idle so the order of the tests does not matter. */
+    private fun restoringIdle(block: () -> Unit) {
+        try {
+            block()
+        } finally {
+            val service = Robolectric.buildService(TranscriptionService::class.java).create().get()
+            service.onStartCommand(
+                Intent(service, TranscriptionService::class.java).apply { action = TranscriptionService.ACTION_CANCEL },
+                0,
+                99
+            )
+        }
+    }
 }

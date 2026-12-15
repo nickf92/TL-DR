@@ -14,16 +14,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import it.tldl.app.core.audio.SharedAudioImporter
 import it.tldl.app.core.service.TranscriptionService
 import it.tldl.app.core.service.TranscriptionState
 import it.tldl.app.ui.TranscriptionBottomSheet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 
 class TransparentShareActivity : ComponentActivity() {
 
+    companion object {
+        /** Copies of shared audio; not tied to the activity, which a rotation recreates. */
+        private val importScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
     private var activeMediaPlayer: android.media.MediaPlayer? = null
-    private var currentCacheFile: File? = null
+    @Volatile private var currentCacheFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +56,7 @@ class TransparentShareActivity : ComponentActivity() {
 
         // Prevent restarting transcription service on orientation change or config change
         if (savedInstanceState == null && audioUri != null) {
+            TranscriptionService.prepareForNewAudio()
             startTranscriptionService(audioUri)
         }
 
@@ -177,29 +188,39 @@ class TransparentShareActivity : ComponentActivity() {
     }
 
     private fun startTranscriptionService(uri: Uri) {
-        val mimeType = contentResolver.getType(uri)
-        val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "audio"
-        val cacheFile = File(cacheDir, "input_audio_${System.currentTimeMillis()}.$extension")
-        currentCacheFile = cacheFile
-        try {
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(cacheFile).use { output ->
-                    input.copyTo(output)
-                }
+        // The copy runs off the main thread so the sheet appears at once, and in a scope that
+        // outlives the activity so a rotation during the copy does not lose the audio.
+        val appContext = applicationContext
+        val resolver = contentResolver
+        importScope.launch {
+            val cacheFile = try {
+                val target = SharedAudioImporter.cacheFileFor(appContext.cacheDir, resolver.getType(uri))
+                currentCacheFile = target
+                SharedAudioImporter.import(resolver, uri, target)
+            } catch (e: Exception) {
+                android.util.Log.e("TransparentShareActivity", "Cannot read the shared audio", e)
+                TranscriptionService.reportImportFailure("Impossibile leggere il file audio")
+                return@launch
             }
-            
-            val intent = Intent(this, TranscriptionService::class.java).apply {
+
+            val intent = Intent(appContext, TranscriptionService::class.java).apply {
                 action = TranscriptionService.ACTION_START
                 putExtra(TranscriptionService.EXTRA_AUDIO_PATH, cacheFile.absolutePath)
             }
-            
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
+            try {
+                withContext(Dispatchers.Main) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        appContext.startForegroundService(intent)
+                    } else {
+                        appContext.startService(intent)
+                    }
+                }
+            } catch (e: Exception) {
+                // e.g. the sheet was closed during the copy and the app is no longer in the foreground.
+                android.util.Log.e("TransparentShareActivity", "Cannot start the transcription", e)
+                cacheFile.delete()
+                TranscriptionService.reportImportFailure("Impossibile avviare la trascrizione")
             }
-        } catch (e: Exception) {
-            Toast.makeText(this, "Impossibile leggere il file audio", Toast.LENGTH_SHORT).show()
         }
     }
 
