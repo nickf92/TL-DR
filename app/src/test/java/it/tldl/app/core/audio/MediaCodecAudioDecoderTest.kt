@@ -1,8 +1,10 @@
 package it.tldl.app.core.audio
 
 import android.media.MediaCodec
+import android.media.MediaCrypto
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.view.Surface
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -85,7 +87,7 @@ class MediaCodecAudioDecoderReleaseTest {
         every { extractor.trackCount } returns 1
         every { extractor.getTrackFormat(0) } returns format
         val codec = mockk<MediaCodec>(relaxed = true)
-        every { codec.configure(any<MediaFormat>(), any(), any(), any()) } throws IllegalStateException("bad format")
+        every { codec.configure(any<MediaFormat>(), isNull<Surface>(), isNull<MediaCrypto>(), any<Int>()) } throws IllegalStateException("bad format")
         val decoder = MediaCodecAudioDecoder(newExtractor = { extractor }, newDecoder = { codec })
 
         assertThrows(IllegalStateException::class.java) { runBlocking { decoder.decodeToPcm(file) } }
