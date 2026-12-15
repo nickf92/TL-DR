@@ -5,9 +5,13 @@ import java.util.concurrent.atomic.AtomicLong
 
 class HistoryRepository(
     private val context: android.content.Context? = null,
-    private val dao: TranscriptionDao? = null,
+    daoProvider: () -> TranscriptionDao? = { null },
     isOptInEnabled: Boolean = false
 ) {
+    // Opened only on first use: every access is guarded by isOptInEnabled, so without opt-in
+    // neither SQLCipher nor the KeyStore are touched.
+    private val dao: TranscriptionDao? by lazy(daoProvider)
+
     // RAM Session Store (Default behavior)
     private val sessionMemoryStore = java.util.Collections.synchronizedList(mutableListOf<TranscriptionEntity>())
     private val nextSessionId = AtomicLong(-1L)
@@ -106,13 +110,15 @@ class HistoryRepository(
                 val appContext = context.applicationContext
                 val prefs = appContext.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
                 val isOptIn = prefs.getBoolean("enable_history_opt_in", false)
-                val db = try {
-                    DatabaseProvider.getDatabase(appContext)
-                } catch (t: Throwable) {
-                    android.util.Log.e("HistoryRepository", "Failed to open encrypted database", t)
-                    null
+                val daoProvider = {
+                    try {
+                        DatabaseProvider.getDatabase(appContext).transcriptionDao()
+                    } catch (t: Throwable) {
+                        android.util.Log.e("HistoryRepository", "Failed to open encrypted database", t)
+                        null
+                    }
                 }
-                val instance = HistoryRepository(context = appContext, dao = db?.transcriptionDao(), isOptInEnabled = isOptIn)
+                val instance = HistoryRepository(context = appContext, daoProvider = daoProvider, isOptInEnabled = isOptIn)
                 INSTANCE = instance
                 instance
             }
