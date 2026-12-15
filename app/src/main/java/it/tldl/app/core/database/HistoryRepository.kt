@@ -5,9 +5,15 @@ import java.util.concurrent.atomic.AtomicLong
 
 class HistoryRepository(
     private val context: android.content.Context? = null,
-    private val dao: TranscriptionDao? = null,
+    daoProvider: () -> TranscriptionDao? = { null },
     isOptInEnabled: Boolean = false
 ) {
+    // Opened only on first use: every access goes through persistentDao(), so without opt-in
+    // neither SQLCipher nor the KeyStore are touched.
+    private val dao: TranscriptionDao? by lazy(daoProvider)
+
+    private fun persistentDao(): TranscriptionDao? = if (isOptInEnabled) dao else null
+
     // RAM Session Store (Default behavior)
     private val sessionMemoryStore = java.util.Collections.synchronizedList(mutableListOf<TranscriptionEntity>())
     private val nextSessionId = AtomicLong(-1L)
@@ -33,11 +39,7 @@ class HistoryRepository(
     private val sessionFlow = kotlinx.coroutines.flow.MutableStateFlow<List<TranscriptionEntity>>(emptyList())
 
     fun getHistoryFlow(): kotlinx.coroutines.flow.Flow<List<TranscriptionEntity>> {
-        return if (isOptInEnabled && dao != null) {
-            dao.getAllFlow()
-        } else {
-            sessionFlow.asStateFlow()
-        }
+        return persistentDao()?.getAllFlow() ?: sessionFlow.asStateFlow()
     }
 
     suspend fun saveTranscription(fileName: String, text: String, durationSeconds: Int = 0) {
@@ -55,18 +57,12 @@ class HistoryRepository(
         }
 
         // Salva nel database cifrato solo se l'utente ha attivato l'opt-in nelle impostazioni
-        if (isOptInEnabled && dao != null) {
-            dao.insert(persistentEntity)
-        }
+        persistentDao()?.insert(persistentEntity)
     }
 
     suspend fun getRecentTranscriptions(): List<TranscriptionEntity> {
-        return if (isOptInEnabled && dao != null) {
-            dao.getAll()
-        } else {
-            synchronized(sessionMemoryStore) {
-                sessionMemoryStore.toList()
-            }
+        return persistentDao()?.getAll() ?: synchronized(sessionMemoryStore) {
+            sessionMemoryStore.toList()
         }
     }
 
@@ -75,9 +71,7 @@ class HistoryRepository(
             sessionMemoryStore.removeAll { it.id == id }
             sessionFlow.value = sessionMemoryStore.toList()
         }
-        if (isOptInEnabled && dao != null) {
-            dao.deleteById(id)
-        }
+        persistentDao()?.deleteById(id)
     }
 
     suspend fun clearAllTranscriptions() {
@@ -85,9 +79,7 @@ class HistoryRepository(
             sessionMemoryStore.clear()
             sessionFlow.value = emptyList()
         }
-        if (isOptInEnabled && dao != null) {
-            dao.clearAll()
-        }
+        persistentDao()?.clearAll()
     }
 
     fun clearSessionMemory() {
@@ -106,13 +98,15 @@ class HistoryRepository(
                 val appContext = context.applicationContext
                 val prefs = appContext.getSharedPreferences("tldl_prefs", android.content.Context.MODE_PRIVATE)
                 val isOptIn = prefs.getBoolean("enable_history_opt_in", false)
-                val db = try {
-                    DatabaseProvider.getDatabase(appContext)
-                } catch (t: Throwable) {
-                    android.util.Log.e("HistoryRepository", "Failed to open encrypted database", t)
-                    null
+                val daoProvider = {
+                    try {
+                        DatabaseProvider.getDatabase(appContext).transcriptionDao()
+                    } catch (t: Throwable) {
+                        android.util.Log.e("HistoryRepository", "Failed to open encrypted database", t)
+                        null
+                    }
                 }
-                val instance = HistoryRepository(context = appContext, dao = db?.transcriptionDao(), isOptInEnabled = isOptIn)
+                val instance = HistoryRepository(context = appContext, daoProvider = daoProvider, isOptInEnabled = isOptIn)
                 INSTANCE = instance
                 instance
             }
