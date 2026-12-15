@@ -35,26 +35,8 @@ class FFmpegAudioDecoder : AudioDecoder {
             val session = FFmpegKit.executeAsync(command) { session ->
                 try {
                     if (ReturnCode.isSuccess(session.returnCode)) {
-                        val fileLength = outputRaw.length()
-                        val numShorts = (fileLength / 2).toInt()
-                        val shorts = ShortArray(numShorts)
-                        
-                        java.io.FileInputStream(outputRaw).use { fis ->
-                            val byteBuffer = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
-                            val byteArray = byteBuffer.array()
-                            var bytesRead: Int
-                            var shortsReadTotal = 0
-                            while (fis.read(byteArray).also { bytesRead = it } != -1) {
-                                byteBuffer.rewind()
-                                byteBuffer.limit(bytesRead)
-                                val shortBuf = byteBuffer.asShortBuffer()
-                                val count = shortBuf.remaining()
-                                if (shortsReadTotal + count <= shorts.size) {
-                                    shortBuf.get(shorts, shortsReadTotal, count)
-                                    shortsReadTotal += count
-                                }
-                            }
-                        }
+                        val numShorts = (outputRaw.length() / 2).toInt()
+                        val shorts = java.io.FileInputStream(outputRaw).use { readPcm16Le(it, numShorts) }
                         if (outputRaw.exists()) outputRaw.delete()
                         continuation.resume(shorts)
                     } else {
@@ -73,4 +55,24 @@ class FFmpegAudioDecoder : AudioDecoder {
             }
         }
     }
+}
+
+/**
+ * Reads [numShorts] little-endian 16-bit samples. readFully always fills whole samples, so a
+ * read() that returns an odd number of bytes cannot shift the following samples.
+ */
+internal fun readPcm16Le(input: java.io.InputStream, numShorts: Int): ShortArray {
+    val shorts = ShortArray(numShorts)
+    val data = java.io.DataInputStream(input)
+    val byteBuffer = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
+    var shortsRead = 0
+    while (shortsRead < numShorts) {
+        val count = minOf(byteBuffer.capacity() / 2, numShorts - shortsRead)
+        data.readFully(byteBuffer.array(), 0, count * 2)
+        byteBuffer.rewind()
+        byteBuffer.limit(count * 2)
+        byteBuffer.asShortBuffer().get(shorts, shortsRead, count)
+        shortsRead += count
+    }
+    return shorts
 }

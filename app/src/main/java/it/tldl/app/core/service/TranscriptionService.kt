@@ -26,7 +26,7 @@ class TranscriptionService : Service() {
     private val audioProcessor = AudioProcessor()
     private val sttEngine = SherpaOnnxEngine()
     private lateinit var modelManager: ModelManager
-    private val textCleaner by lazy { LocalTextCleaner(modelManager) }
+    private val textCleaner = LocalTextCleaner()
     private var currentTranscriptionJob: Job? = null
 
     companion object {
@@ -60,6 +60,16 @@ class TranscriptionService : Service() {
 
                 if (audioPath != null) {
                     startTranscription(File(audioPath))
+                } else {
+                    // startForeground was already called above, as startForegroundService requires.
+                    _state.value = TranscriptionState.Error("Nessun file audio ricevuto")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        stopForeground(true)
+                    }
+                    stopSelf()
                 }
             }
             ACTION_CANCEL -> {
