@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La build di debug si installa accanto a quella ottimizzata: il nome le distingue nel foglio Condividi. -->
+<resources>
+    <string name="app_name">TL;DL debug</string>
+</resources>
